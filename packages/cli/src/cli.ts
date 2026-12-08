@@ -49,6 +49,8 @@ Options:
   --anthropic-upstream <url>
   --mcp-upstream <url>      Upstream MCP HTTP endpoint used while recording.
   --description <text>      Stored in the cassette meta when recording.
+  --llm-preload             Record LLM calls with the fetch preload instead of
+                            OPENAI_BASE_URL. The child must be Node. Build first.
 
 The child receives CASSETTE_MODE, CASSETTE_PATH, CASSETTE_LLM_BASE_URL,
 OPENAI_BASE_URL, ANTHROPIC_BASE_URL, CASSETTE_MCP_TRANSPORT, and either
@@ -120,7 +122,7 @@ async function runProxyCommand(
   const sink = createSink(options);
   const banner = [
     `${command === "record" ? "Recording" : command === "replay" ? "Replaying" : "Proxy"} ${cassettePath} (${describeMode(mode)})`,
-    `LLM ${session.llmBaseUrl}`,
+    session.preloadPath !== undefined ? `LLM preload (${session.llmBaseUrl})` : `LLM ${session.llmBaseUrl}`,
     session.mcpUrl !== undefined ? `MCP ${session.mcpUrl}` : `MCP stdio port ${session.mcpStdioPort ?? ""}`,
     "",
   ].join("\n");
@@ -145,9 +147,10 @@ async function runProxyCommand(
         return fail(options, `Pass the command after --.\nExample: cassette ${command} -- node agent.js`);
       }
       options.onReady?.();
-      const child = spawn(executable, split.child.slice(1), {
+      const launched = applyPreload(executable, split.child.slice(1), session.preloadPath, childEnv(process.env, session.env));
+      const child = spawn(launched.command, launched.args, {
         cwd,
-        env: childEnv(process.env, session.env),
+        env: launched.env,
         stdio: ["ignore", "pipe", "pipe"],
       });
       session.onDivergence(() => {
@@ -249,6 +252,7 @@ interface Flags {
   strict: boolean;
   hybrid: boolean;
   help: boolean;
+  llmPreload: boolean;
 }
 
 function sessionOptions(flags: Flags, cassettePath: string, mode: CassetteMode): SessionOptions {
@@ -266,6 +270,7 @@ function sessionOptions(flags: Flags, cassettePath: string, mode: CassetteMode):
       : { anthropicUpstream: envValue("CASSETTE_ANTHROPIC_UPSTREAM") }),
     ...(flags.mcpUpstream !== undefined ? { mcpUpstream: flags.mcpUpstream } : { mcpUpstream: envValue("CASSETTE_MCP_UPSTREAM") }),
     ...(flags.description !== undefined ? { description: flags.description } : {}),
+    ...(flags.llmPreload ? { llmPreload: true } : {}),
   };
 }
 
@@ -298,7 +303,7 @@ function splitCommand(argv: readonly string[]): { flags: string[]; child: string
 }
 
 function parseFlags(args: readonly string[]): { flags: Flags } | { error: string } {
-  const flags: Flags = { mcpArgs: [], strict: false, hybrid: false, help: false };
+  const flags: Flags = { mcpArgs: [], strict: false, hybrid: false, help: false, llmPreload: false };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === undefined) {
@@ -322,6 +327,9 @@ function parseFlags(args: readonly string[]): { flags: Flags } | { error: string
         break;
       case "--hybrid":
         flags.hybrid = true;
+        break;
+      case "--llm-preload":
+        flags.llmPreload = true;
         break;
       case "--cassette":
       case "-c":
@@ -472,6 +480,28 @@ function parseTransport(value: string, flag: string): McpTransport | { error: st
 function envValue(name: string): string | undefined {
   const value = process.env[name];
   return value === undefined || value.length === 0 ? undefined : value;
+}
+
+function applyPreload(
+  executable: string,
+  args: readonly string[],
+  preloadPath: string | undefined,
+  env: Record<string, string>,
+): { command: string; args: string[]; env: Record<string, string> } {
+  if (preloadPath === undefined) {
+    return { command: executable, args: [...args], env };
+  }
+  const base = path.basename(executable);
+  if (base === "node" || executable === process.execPath) {
+    return { command: executable, args: ["--import", preloadPath, ...args], env };
+  }
+  const previous = env["NODE_OPTIONS"];
+  const flag = preloadPath.includes(" ") ? `--import "${preloadPath}"` : `--import ${preloadPath}`;
+  return {
+    command: executable,
+    args: [...args],
+    env: { ...env, NODE_OPTIONS: previous === undefined || previous.length === 0 ? flag : `${previous} ${flag}` },
+  };
 }
 
 function waitForAbort(signal: AbortSignal | undefined): Promise<void> {

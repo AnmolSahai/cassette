@@ -1,52 +1,155 @@
-import type { LlmProxyOptions } from "cassette-llm-proxy";
-import type { McpProxyOptions } from "cassette-mcp-proxy";
-
-import { startFakeLlmProxy } from "./llm-fake.js";
-import { startFakeMcpProxy } from "./mcp-fake.js";
-import type { CassetteStore } from "./store.js";
+import { createRequire } from "node:module";
+import { createServer, type Server, type Socket } from "node:net";
+import { PassThrough } from "node:stream";
+import { LLM_PRELOAD_SPECIFIER, startLlmProxy, type LlmProxyOptions } from "cassette-llm-proxy";
+import { startMcpProxy, type McpProxyOptions } from "cassette-mcp-proxy";
 
 export interface ProxyHandle {
   url: string;
   port: number;
   close(): Promise<void>;
+  consumed(): readonly number[];
+}
+
+const require = createRequire(import.meta.url);
+
+/** Absolute path of `cassette-llm-proxy/preload`. The package must be built first. */
+export function llmPreloadPath(): string {
+  return require.resolve(LLM_PRELOAD_SPECIFIER);
 }
 
 /**
- * The only place that starts the LLM and MCP proxies.
+ * Starts the real LLM and MCP proxies.
  *
- * `cassette-llm-proxy` (`startLlmProxy`) and `cassette-mcp-proxy` (`startMcpProxy`)
- * are still the Phase 1 stubs: both are typed `Promise<never>` and throw
- * "not implemented". Calling them aborts record and replay, so this module
- * starts in-process fakes that accept the same option objects.
+ * Both receive the same cassette sink, so LLM and MCP frames stay ordered in
+ * one file. The LLM proxy rewrites loopback URLs to the provider origin before
+ * `recordInteraction` / `assertMatch`. The MCP proxy matches on the cassette
+ * session id (`mcp-1` by default), not the live `Mcp-Session-Id`.
  *
- * Rewire when those packages land:
- * 1. Replace `startFakeLlmProxy` / `startFakeMcpProxy` with `startLlmProxy` /
- *    `startMcpProxy`.
- * 2. Change those functions so they resolve to `{ url, port, close() }` instead
- *    of `Promise<never>`. The CLI has to shut the listen sockets down after the
- *    child exits.
- * 3. Keep one writer for the cassette. The fakes share `CassetteStore` so LLM
- *    and MCP frames stay in one file, in order. Two proxies that each rewrite
- *    `cassettePath` will clobber each other.
- * 4. Keep rewriting the LLM URL onto the upstream origin before `recordInteraction`
- *    / `assertMatch`. The hash includes the absolute URL, and the listen port
- *    changes every run. MCP streamable-http envelopes are not hashed; the
- *    session id still has to be the cassette id (`mcp-1` by default), not the
- *    live `Mcp-Session-Id`.
- * 5. Delete `llm-fake.ts` and `mcp-fake.ts`. They do not assemble SSE. Streamed
- *    LLM bodies belong to `cassette-llm-proxy`.
+ * STDIO has no listen port of its own. This wraps it in a TCP bridge so
+ * `cassette mcp-bridge` can attach.
  */
 export async function startWiredProxies(input: {
-  llm: LlmProxyOptions;
+  llm?: LlmProxyOptions;
   mcp: McpProxyOptions;
-  store: CassetteStore;
 }): Promise<{ llm: ProxyHandle; mcp: ProxyHandle }> {
-  const llm = await startFakeLlmProxy(input.llm, input.store);
+  const llm = input.llm === undefined ? idleLlmHandle() : await startRealLlm(input.llm);
   try {
-    const mcp = await startFakeMcpProxy(input.mcp, input.store);
+    const mcp = await startRealMcp(input.mcp);
     return { llm, mcp };
   } catch (error) {
     await llm.close();
     throw error;
   }
+}
+
+async function startRealLlm(options: LlmProxyOptions): Promise<ProxyHandle> {
+  const proxy = await startLlmProxy(options);
+  return {
+    url: proxy.url,
+    port: proxy.port,
+    close: () => proxy.close(),
+    consumed: () => proxy.session.getConsumedSeqs(),
+  };
+}
+
+async function startRealMcp(options: McpProxyOptions): Promise<ProxyHandle> {
+  if (options.transport === "stdio") {
+    return startStdioBridge(options);
+  }
+  const handle = await startMcpProxy(options);
+  const port = handle.address?.port;
+  const url = handle.url;
+  if (port === undefined || url === undefined) {
+    await handle.stop();
+    throw new Error("MCP HTTP proxy did not bind a TCP port");
+  }
+  return {
+    url,
+    port,
+    close: () => handle.stop(),
+    consumed: () => handle.getConsumedSeqs(),
+  };
+}
+
+async function startStdioBridge(options: McpProxyOptions): Promise<ProxyHandle> {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  const handle = await startMcpProxy({ ...options, input, output });
+  const host = options.listen?.host ?? "127.0.0.1";
+  const sockets = new Set<Socket>();
+  let attached = false;
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => undefined);
+    if (attached) {
+      socket.end();
+      return;
+    }
+    attached = true;
+    socket.pipe(input, { end: false });
+    output.pipe(socket, { end: false });
+  });
+  await listen(server, options.listen?.port ?? 0, host);
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    await handle.stop();
+    throw new Error("MCP stdio bridge did not bind a TCP port");
+  }
+  return {
+    port: address.port,
+    url: `stdio://${host}:${address.port}`,
+    consumed: () => handle.getConsumedSeqs(),
+    close: async () => {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+      await closeServer(server);
+      input.destroy();
+      output.destroy();
+      await handle.stop();
+    },
+  };
+}
+
+function idleLlmHandle(): ProxyHandle {
+  return {
+    url: "https://api.openai.com",
+    port: 0,
+    close: () => Promise.resolve(),
+    consumed: () => [],
+  };
+}
+
+function listen(server: Server, port: number, host: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error): void => {
+      server.off("listening", onListening);
+      reject(error);
+    };
+    const onListening = (): void => {
+      server.off("error", onError);
+      resolve();
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen(port, host);
+  });
+}
+
+function closeServer(server: Server): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (!server.listening) {
+      resolve();
+      return;
+    }
+    server.close((error) => {
+      if (error !== undefined) {
+        reject(error);
+        return;
+      }
+      resolve();
+    });
+  });
 }

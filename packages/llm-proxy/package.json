@@ -15,7 +15,8 @@
     },
     "./preload": {
       "types": "./dist/preload.d.ts",
-      "import": "./dist/preload.js"
+      "import": "./dist/preload.js",
+      "require": "./dist/preload.js"
     }
   },
   "main": "./dist/index.js",

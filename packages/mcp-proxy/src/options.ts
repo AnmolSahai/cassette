@@ -1,6 +1,6 @@
 import type { Readable, Writable } from "node:stream";
 
-import type { Cassette, CassetteMode, McpTransport, RedactionRule } from "cassette-core";
+import type { Cassette, CassetteMode, CassetteSink, McpTransport, RedactionRule } from "cassette-core";
 
 /** Path the streamable HTTP proxy serves when `path` is omitted. */
 export const MCP_PROXY_PATH = "/mcp";
@@ -43,7 +43,8 @@ export interface McpProxyOptions {
   listen?: McpProxyListen;
   /**
    * Upstream MCP endpoint, for example `http://127.0.0.1:3000/mcp`.
-   * Required for streamable HTTP `record`. Ignored for replay.
+   * A streamable HTTP record request fails without it. The proxy can listen
+   * before the upstream is known. Ignored for replay.
    */
   upstream?: string;
   /** HTTP path to serve. Defaults to `/mcp`. */
@@ -65,6 +66,17 @@ export interface McpProxyOptions {
   append?: boolean;
   /** Redaction rules. Record and replay must use the same list. */
   rules?: readonly RedactionRule[];
+  /**
+   * Shared cassette. When set, this proxy does not read or write `cassettePath`.
+   * Record appends here. Replay matches against `getCassette()` at startup.
+   */
+  sink?: CassetteSink;
+  /**
+   * Replay-only journal for the calls that were actually served.
+   * Hybrid replay uses this so a live LLM transcript can be compared with the recording.
+   * It is not the cassette clients are matched against.
+   */
+  observeSink?: CassetteSink;
   /** Fired once, the first time record or replay fails. */
   onFailure?: (error: Error) => void;
   /**
@@ -86,6 +98,8 @@ export interface McpProxyHandle {
   getCassette(): Cassette;
   /** First record/replay failure, if one has happened. */
   getFailure(): Error | undefined;
+  /** Seqs consumed by strict replay. Empty while recording. */
+  getConsumedSeqs(): readonly number[];
   /** Stop listening, stop the server process, and flush a recording. Idempotent. */
   stop(): Promise<void>;
 }

@@ -2,7 +2,7 @@
 
 Cassette records a live AI agent run and plays it back offline. It captures LLM HTTP calls (OpenAI and Anthropic) and MCP JSON-RPC traffic (STDIO and Streamable HTTP) into one portable `.cassette.json` file. The file is plain JSON with stable key order, so a one-line change in a tool argument is a one-line Git diff.
 
-`cassette-core` is the file format, request matching, and redaction. `cassette-cli` records and replays a child process. `cassette-vitest` wraps a test in the same proxies. The LLM and MCP proxies are still Phase 1 stubs; the CLI and the Vitest adapter use in-process stand-ins with the same options until those packages land. See the rewire notes in `packages/cli/src/wiring.ts`.
+`cassette-core` is the file format, request matching, and redaction. `cassette-llm-proxy` and `cassette-mcp-proxy` are the live record/replay proxies. `cassette-cli` runs a child process against both of them, and `cassette-vitest` wraps a test in the same session. LLM and MCP frames share one cassette writer, so they stay in commit order in a single file.
 
 ## Modes
 
@@ -16,7 +16,9 @@ Strict replay is the default match mode. Hybrid replay is safe to split only bec
 
 ## Quickstart
 
-Record a program, then replay it offline. The child receives `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, and `CASSETTE_MCP_URL` pointed at local proxies. The cassette path defaults to `<cwd>/<script>.cassette.json`, or `<cwd>/<dirname>.cassette.json` when the command has no script. `CASSETTE_PATH` and `--cassette` override it.
+Record a program, then replay it offline. The child receives `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` pointed at the LLM proxy, and `CASSETTE_MCP_URL` pointed at the MCP proxy. Loopback LLM URLs are stored as the public provider origin (`https://api.openai.com` or `https://api.anthropic.com`), so a later replay still matches after the listen port changes. MCP calls match on the cassette session id (`mcp-1` by default), not the live `Mcp-Session-Id`.
+
+The cassette path defaults to `<cwd>/<script>.cassette.json`, or `<cwd>/<dirname>.cassette.json` when the command has no script. `CASSETTE_PATH` and `--cassette` override it.
 
 ```bash
 cassette record --openai-upstream http://127.0.0.1:4010 --mcp-upstream http://127.0.0.1:4011 -- node agent.js
@@ -27,6 +29,17 @@ cassette inspect read-notes.cassette.json
 ```
 
 `replay` is strict: every LLM and MCP call must match the recording or the process exits 1 with `CASSETTE DIVERGED`. `--hybrid` serves MCP from the cassette, lets LLM calls go upstream, and exits 1 when the tool trajectory or the final state differs.
+
+STDIO MCP is `--mcp-transport stdio` plus `--mcp-command` while recording. The child talks to it with `cassette mcp-bridge`, which attaches to `CASSETTE_MCP_STDIO_PORT`. Streamable HTTP is the default and needs `--mcp-upstream` while recording.
+
+Agents that call `https://api.openai.com` directly, with no base-URL setting, can use the fetch preload instead of the HTTP proxy. Build first so `cassette-llm-proxy/preload` resolves, then:
+
+```bash
+cassette record --llm-preload --openai-upstream http://127.0.0.1:4010 --mcp-upstream http://127.0.0.1:4011 -- node agent.js
+cassette replay --llm-preload -- node agent.js
+```
+
+Use the base-URL proxy or the preload for a given client, not both. The preload and the MCP proxy share the cassette file through one locked writer.
 
 A Vitest test stays a few lines. It records when the cassette is missing or `CASSETTE_MODE=record`, and replays otherwise:
 
@@ -41,7 +54,7 @@ test("reads a file", async () => {
 
 The launch example is [`examples/notes-agent`](examples/notes-agent/README.md). Its test replays a committed cassette offline. `pnpm demo` prints the recorded upstream time next to a fresh live run and a replay.
 
-The format library is still the contract the proxies call:
+The format library is the contract the proxies call:
 
 ```ts
 import {

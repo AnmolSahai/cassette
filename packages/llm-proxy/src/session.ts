@@ -2,9 +2,14 @@ import { mkdir, rename, writeFile } from "node:fs/promises"
 import { basename, dirname } from "node:path"
 import { ReadableStream } from "node:stream/web"
 
+import { writeFileSync } from "node:fs"
+
 import {
   assertIntegrity,
   assertMatch,
+  canonicalize,
+  CassetteJournal,
+  CassetteMismatchError,
   createCassette,
   createMatchState,
   readCassette,
@@ -12,8 +17,10 @@ import {
   serializeCassette,
   type Cassette,
   type CassetteMode,
+  type CassetteSink,
   type HttpRequest,
   type HttpResponse,
+  type Interaction,
   type InteractionError,
   type LlmDraft,
   type LlmInteraction,
@@ -86,6 +93,20 @@ export interface LlmSessionOptions {
   sessionId?: string | Partial<Record<Provider, string>>
   /** Fetch used for upstream calls. Captured at construction; defaults to global fetch. */
   upstreamFetch?: typeof fetch
+  /**
+   * Shared cassette. When set, this session does not read or write `cassettePath`
+   * itself. Record and hybrid append here; replay-strict matches against `getCassette()`.
+   */
+  sink?: CassetteSink
+  /** Fired once for a strict mismatch, before the error is returned to the client. */
+  onFailure?: (error: Error) => void
+  /**
+   * Open `cassettePath` (or `recordTo`) as a cross-process journal.
+   * The fetch preload sets this so it can share a file with the MCP proxy.
+   */
+  sharedWriter?: boolean
+  /** Replay writes consumed LLM seqs here so the parent process can see them. */
+  consumedPath?: string
 }
 
 interface ChunkArrival {
@@ -118,13 +139,17 @@ export class LlmSession {
   private readonly maxBodyBytes: number
   private readonly sessionIdOption: LlmSessionOptions["sessionId"]
   private readonly upstreamFetch: typeof fetch
+  private readonly sink: CassetteSink | undefined
+  private readonly onFailure: ((error: Error) => void) | undefined
+  private readonly consumedPath: string | undefined
+  private failureNoted = false
   private readonly startedAt = performance.now()
   private lock: Promise<void> = Promise.resolve()
   private readonly pending = new Set<Promise<void>>()
   private closed = false
   private closePromise: Promise<void> | undefined
 
-  private constructor(options: LlmSessionOptions, cassette: Cassette, outputPath: string | undefined) {
+  private constructor(options: LlmSessionOptions, cassette: Cassette, outputPath: string | undefined, sink: CassetteSink | undefined) {
     this.mode = options.mode
     this.cassette = cassette
     this.outputPath = outputPath
@@ -136,15 +161,26 @@ export class LlmSession {
     this.maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
     this.sessionIdOption = options.sessionId
     this.upstreamFetch = options.upstreamFetch ?? globalThis.fetch.bind(globalThis)
+    this.sink = sink
+    this.onFailure = options.onFailure
+    this.consumedPath = options.consumedPath
   }
 
   static async open(options: LlmSessionOptions): Promise<LlmSession> {
+    const sink = options.sink ?? (options.sharedWriter === true ? await openSharedSink(options) : undefined)
+    if (sink !== undefined) {
+      const cassette = sink.getCassette()
+      if (options.mode === "replay-strict") {
+        assertIntegrity(cassette)
+      }
+      return new LlmSession(options, cassette, undefined, sink)
+    }
     const outputPath = outputPathFor(options)
     const cassette = await loadCassette(options, outputPath)
     if (options.mode === "replay-strict") {
       assertIntegrity(cassette)
     }
-    const session = new LlmSession(options, cassette, outputPath)
+    const session = new LlmSession(options, cassette, outputPath, undefined)
     if (outputPath !== undefined) {
       await session.persist()
     }
@@ -158,6 +194,11 @@ export class LlmSession {
 
   getCassette(): Cassette {
     return this.cassette
+  }
+
+  /** Seqs consumed by strict replay. Empty in record mode. */
+  getConsumedSeqs(): readonly number[] {
+    return this.matchState.consumed
   }
 
   /**
@@ -194,7 +235,7 @@ export class LlmSession {
       case "record":
         return this.live(prepared, true)
       case "replay-hybrid":
-        return this.live(prepared, this.outputPath !== undefined)
+        return this.live(prepared, this.outputPath !== undefined || this.sink !== undefined)
       default:
         return assertNever(this.mode)
     }
@@ -211,24 +252,34 @@ export class LlmSession {
       await Promise.allSettled([...this.pending])
     }
     await this.exclusive(async () => undefined)
+    if (this.consumedPath !== undefined) {
+      writeFileSync(this.consumedPath, JSON.stringify([...this.matchState.consumed]))
+    }
   }
 
   private async replay(prepared: PreparedCall): Promise<LlmDispatchResult> {
-    const interaction = await this.exclusive(async () => {
-      const matched = assertMatch(
-        this.cassette,
-        this.matchState,
-        {
-          kind: "llm",
-          provider: prepared.provider,
-          ...this.sessionFields(prepared.provider),
-          request: prepared.request,
-        },
-        { mode: "strict", ...(this.rules !== undefined ? { rules: this.rules } : {}) },
-      )
-      this.matchState = matched.state
-      return matched.interaction
-    })
+    let interaction: Interaction
+    try {
+      interaction = await this.exclusive(async () => {
+        const matched = assertMatch(
+          this.cassette,
+          this.matchState,
+          {
+            kind: "llm",
+            provider: prepared.provider,
+            ...this.sessionFields(prepared.provider),
+            request: prepared.request,
+          },
+          { mode: "strict", ...(this.rules !== undefined ? { rules: this.rules } : {}) },
+        )
+        this.matchState = matched.state
+        return matched.interaction
+      })
+    } catch (error) {
+      const enriched = enrichLlmMismatch(error, this.cassette, prepared.request)
+      this.noteFailure(enriched)
+      throw enriched
+    }
     if (interaction.kind !== "llm") {
       throw new LlmProxyError("Strict replay matched a non-LLM interaction")
     }
@@ -347,6 +398,18 @@ export class LlmSession {
     return { status: upstream.status, headers, body: stream }
   }
 
+  private noteFailure(error: Error): void {
+    if (this.failureNoted) {
+      return
+    }
+    this.failureNoted = true
+    try {
+      this.onFailure?.(error)
+    } catch {
+      // The mismatch is the error the caller should see.
+    }
+  }
+
   private async commit(prepared: PreparedCall, input: CommitInput): Promise<LlmInteraction> {
     return this.exclusive(async () => {
       const draft: LlmDraft = {
@@ -362,12 +425,16 @@ export class LlmSession {
       if (input.error !== undefined) {
         draft.error = input.error
       }
-      this.cassette = recordInteraction(
-        this.cassette,
-        draft,
-        this.rules !== undefined ? { rules: this.rules } : {},
-      )
-      await this.persist()
+      if (this.sink !== undefined) {
+        this.cassette = await this.sink.append(draft, this.rules !== undefined ? { rules: this.rules } : {})
+      } else {
+        this.cassette = recordInteraction(
+          this.cassette,
+          draft,
+          this.rules !== undefined ? { rules: this.rules } : {},
+        )
+        await this.persist()
+      }
       const interaction = this.cassette.interactions[this.cassette.interactions.length - 1]
       if (interaction === undefined || interaction.kind !== "llm") {
         throw new LlmProxyError("Recording did not append an LLM interaction")
@@ -592,4 +659,64 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
   })
+}
+
+async function openSharedSink(options: LlmSessionOptions): Promise<CassetteSink> {
+  const path = outputPathFor(options) ?? options.cassettePath
+  const existing = await readOptionalCassette(path)
+  const cassette =
+    existing ??
+    createCassette(options.name ?? cassetteName(path), {
+      ...(options.recordedAt !== undefined ? { recordedAt: options.recordedAt } : {}),
+      meta: { generator: GENERATOR, ...options.meta },
+    })
+  return CassetteJournal.create({
+    cassette,
+    path,
+    sharedFile: true,
+    ...(options.rules !== undefined ? { rules: options.rules } : {}),
+  })
+}
+
+async function readOptionalCassette(path: string): Promise<Cassette | undefined> {
+  try {
+    return await readCassette(path)
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return undefined
+    }
+    throw error
+  }
+}
+
+function enrichLlmMismatch(error: unknown, cassette: Cassette, request: HttpRequest): Error {
+  if (!(error instanceof CassetteMismatchError)) {
+    return error instanceof Error ? error : new LlmProxyError("LLM replay failed")
+  }
+  const expected =
+    error.expected === undefined
+      ? undefined
+      : cassette.interactions.find((item) => item.seq === error.expected?.seq)
+  if (expected === undefined || (expected.kind !== "llm" && expected.kind !== "http")) {
+    return error
+  }
+  const left = canonicalize({
+    method: expected.request.method,
+    url: expected.request.url,
+    body: expected.request.body ?? null,
+  })
+  const right = canonicalize({
+    method: request.method,
+    url: request.url,
+    body: request.body ?? null,
+  })
+  if (left === right) {
+    return error
+  }
+  return new CassetteMismatchError(
+    `${error.message}\n\nexpected ${left}\nreceived ${right}`,
+    error.reason,
+    error.actualHash,
+    error.expected,
+  )
 }

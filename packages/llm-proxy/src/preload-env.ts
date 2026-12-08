@@ -16,6 +16,10 @@ export interface LlmPreloadEnvInput {
   recordedAt?: string
   preserveTiming?: boolean
   timeoutMs?: number
+  /** Share `cassettePath` with another process through a file lock. */
+  sharedWriter?: boolean
+  /** Where strict replay writes the seqs it consumed. */
+  consumedPath?: string
 }
 
 /**
@@ -38,6 +42,10 @@ export function llmPreloadEnv(options: LlmPreloadEnvInput): Record<string, strin
   if (options.timeoutMs !== undefined) {
     env.CASSETTE_TIMEOUT_MS = String(options.timeoutMs)
   }
+  if (options.sharedWriter === true) {
+    env.CASSETTE_SHARED_WRITER = "1"
+  }
+  assign(env, "CASSETTE_CONSUMED_PATH", options.consumedPath)
   return env
 }
 
@@ -67,6 +75,13 @@ export async function installLlmPreloadFromEnv(env: NodeJS.ProcessEnv): Promise<
     ...(parseOptionalInt(env.CASSETTE_TIMEOUT_MS) !== undefined
       ? { timeoutMs: parseOptionalInt(env.CASSETTE_TIMEOUT_MS) }
       : {}),
+    ...(env.CASSETTE_SHARED_WRITER === "1" || env.CASSETTE_SHARED_WRITER === "true" ? { sharedWriter: true } : {}),
+    ...(emptyToUndefined(env.CASSETTE_CONSUMED_PATH) !== undefined
+      ? { consumedPath: env.CASSETTE_CONSUMED_PATH }
+      : {}),
+    onFailure(error) {
+      process.stderr.write(`CASSETTE DIVERGED\n${error.message}\n`)
+    },
   })
   return { session, interceptor: installLlmFetchInterceptor(session) }
 }

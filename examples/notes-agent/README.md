@@ -6,7 +6,7 @@ A small agent that asks an OpenAI-compatible model to read `notes.txt`, calls `r
 pnpm exec vitest run examples/notes-agent/read-notes.test.ts
 ```
 
-The test prints the recorded upstream time and the offline replay time. The recording was made against local fixtures that waited 300ms on each exchange, so the cassette's upstream time is about a second and the replay finishes well under that. The `openaiUpstream` and `mcpUpstream` values in the file are the fixture addresses from that recording. Replay uses them only to rebuild request hashes. It does not connect to them.
+The test prints the recorded upstream time and the offline replay time. The recording was made against local fixtures that waited 300ms on each exchange, so the cassette's upstream time is about a second and the replay finishes well under that. LLM requests are stored as `https://api.openai.com/...`. The `openaiUpstream` and `mcpUpstream` values in the file are the fixture addresses from that recording. Strict replay does not connect to them.
 
 Refresh the cassette and print both wall clocks:
 

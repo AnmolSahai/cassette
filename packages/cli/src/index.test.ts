@@ -96,6 +96,9 @@ describe("cassette record and replay", () => {
     expect(file).not.toContain("sk-test-cassette-demo-key");
     expect(file).toContain("[REDACTED]");
     expect(file).toContain("read_file");
+    const recordedCassette = JSON.parse(file) as { interactions: { kind: string; request?: { url?: string } }[] };
+    expect(recordedCassette.interactions.map((frame) => frame.kind)).toEqual(["llm", "mcp", "llm"]);
+    expect(recordedCassette.interactions[0]?.request?.url).toBe("https://api.openai.com/v1/chat/completions");
     await release(llm);
     await release(mcp);
 
@@ -166,6 +169,23 @@ describe("cassette record and replay", () => {
     expect(drifted.stderr).toContain("HYBRID REPLAY");
     expect(drifted.stderr).toContain("different final state");
     expect(drifted.stderr).toContain("notes.txt says goodbye");
+
+    const wrongTool = await startLlmFixture("notes.txt says hello", "delete_file");
+    fixtures.push(wrongTool);
+    const wrong = await runCli([
+      "replay",
+      "--hybrid",
+      "--cassette",
+      cassette,
+      "--openai-upstream",
+      wrongTool.url,
+      "--",
+      process.execPath,
+      script,
+    ]);
+    expect(wrong.exitCode).toBe(1);
+    expect(wrong.stderr).toContain("delete_file");
+    expect(wrong.stderr).toMatch(/CASSETTE DIVERGED|different tool trajectory/);
   });
 
   it("names the cassette after the script, or the working directory", async () => {
@@ -237,6 +257,20 @@ socket.on("data", (chunk) => {
     expect(file).toContain('"transport": "stdio"');
     expect(file).not.toContain('"http"');
     expect(file).toContain("read_file");
+
+    const replay = await runCli([
+      "replay",
+      "--cassette",
+      cassette,
+      "--mcp-transport",
+      "stdio",
+      "--",
+      process.execPath,
+      client,
+    ]);
+    expect(replay.exitCode).toBe(0);
+    expect(replay.stdout).toContain("stdio-hello");
+    expect(replay.stderr).toContain("replay-strict");
   });
 });
 

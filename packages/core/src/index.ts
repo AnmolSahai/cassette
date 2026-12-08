@@ -26,6 +26,8 @@ export type { IntegrityIssue, MatchExpectation } from "./errors.js";
 export { computeChainHash, hashMatchMaterial, sha256Hex } from "./hash.js";
 export { assertIntegrity, verifyIntegrity } from "./integrity.js";
 export { readCassette, serializeCassette, writeCassette } from "./io.js";
+export { CassetteJournal } from "./journal.js";
+export type { CassetteJournalOptions, CassetteSink } from "./journal.js";
 export type { ReadCassetteOptions } from "./io.js";
 export { CassetteMatcher, assertMatch, createMatchState, matchNext } from "./match.js";
 export type { MatchMode, MatchOptions, MatchResult, MatchState } from "./match.js";

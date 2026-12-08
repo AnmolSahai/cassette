@@ -3,6 +3,8 @@ import { performance } from "node:perf_hooks";
 
 import {
   type Cassette,
+  type CassetteSink,
+  type InteractionDraft,
   type InteractionError,
   type JsonRpcMessage,
   type JsonRpcNotification,
@@ -14,6 +16,8 @@ import {
   type RedactionRule,
   assertIntegrity,
   assertMatch,
+  canonicalize,
+  CassetteMismatchError,
   createCassette,
   createMatchState,
   readCassette,
@@ -108,6 +112,8 @@ export interface StoreOptions {
   append?: boolean;
   rules?: readonly RedactionRule[];
   onFailure?: (error: Error) => void;
+  sink?: CassetteSink;
+  observeSink?: CassetteSink;
 }
 
 export class CassetteStore {
@@ -117,6 +123,8 @@ export class CassetteStore {
   private readonly path: string;
   private readonly rules: readonly RedactionRule[] | undefined;
   private readonly onFailure: ((error: Error) => void) | undefined;
+  private readonly sink: CassetteSink | undefined;
+  private readonly observeSink: CassetteSink | undefined;
   private readonly pinned: string | undefined;
   private readonly startedAt = performance.now();
   private readonly protocol = new Map<string, string>();
@@ -142,11 +150,21 @@ export class CassetteStore {
     this.path = options.cassettePath;
     this.rules = options.rules;
     this.onFailure = options.onFailure;
+    this.sink = options.sink;
+    this.observeSink = options.observeSink;
     this.pinned = options.sessionId;
   }
 
   static async open(options: StoreOptions): Promise<CassetteStore> {
     const store = new CassetteStore(options);
+    if (options.sink !== undefined) {
+      store.cassette = options.sink.getCassette();
+      if (store.servesFromCassette) {
+        assertIntegrity(store.cassette);
+        store.recordedIds = recordedSessionIds(store.cassette, store.transport);
+      }
+      return store;
+    }
     if (store.servesFromCassette) {
       store.cassette = await readCassette(options.cassettePath);
       assertIntegrity(store.cassette);
@@ -187,6 +205,14 @@ export class CassetteStore {
 
   getFailure(): Error | undefined {
     return this.failure;
+  }
+
+  getConsumedSeqs(): readonly number[] {
+    const seqs: number[] = [];
+    for (const state of this.matchState.values()) {
+      seqs.push(...state.consumed);
+    }
+    return seqs;
   }
 
   async flush(): Promise<void> {
@@ -345,9 +371,9 @@ export class CassetteStore {
     try {
       return this.replayClientInner(input);
     } catch (error) {
-      const asError = error instanceof Error ? error : new McpProxyError(String(error));
-      this.noteFailure(asError);
-      throw asError;
+      const enriched = enrichMismatch(error, this.cassette, input.wire);
+      this.noteFailure(enriched);
+      throw enriched;
     }
   }
 
@@ -407,6 +433,7 @@ export class CassetteStore {
     if (frame.http?.response !== undefined) {
       this.bindHeaders(sessionId, frame.http.response.headers);
     }
+    this.observeFrame(frame);
     const prelude = this.takeInline(sessionId, "before", frame.seq);
     const postlude = this.takeInline(sessionId, "after", frame.seq);
     if (input.wire.type === "notification") {
@@ -740,10 +767,9 @@ export class CassetteStore {
   }
 
   private commit(input: CommitInput): void {
-    const cassette = this.requireCassette();
     const now = performance.now();
-    const draft = {
-      kind: "mcp" as const,
+    const draft: InteractionDraft = {
+      kind: "mcp",
       transport: this.transport,
       session: sessionOf(input.sessionId, input.protocolVersion),
       direction: input.direction,
@@ -756,6 +782,11 @@ export class CassetteStore {
       ...(input.error !== undefined ? { error: input.error } : {}),
       ...httpField(this.transport, input.http),
     };
+    if (this.sink !== undefined) {
+      this.trackAppend(this.sink, draft, true);
+      return;
+    }
+    const cassette = this.requireCassette();
     try {
       this.cassette = recordInteraction(cassette, draft, this.rules !== undefined ? { rules: this.rules } : {});
     } catch (error) {
@@ -764,6 +795,48 @@ export class CassetteStore {
       throw asError;
     }
     this.enqueueWrite();
+  }
+
+  /** Copy a served frame into the hybrid transcript without touching the source cassette. */
+  private observeFrame(frame: McpInteraction): void {
+    if (this.observeSink === undefined) {
+      return;
+    }
+    const now = performance.now();
+    const draft: InteractionDraft = {
+      kind: "mcp",
+      transport: frame.transport,
+      session: frame.session,
+      direction: frame.direction,
+      message: frame.message,
+      timing: {
+        offsetMs: elapsed(this.startedAt, now),
+        durationMs: 0,
+      },
+      ...(frame.response !== undefined ? { response: frame.response } : {}),
+      ...(frame.error !== undefined ? { error: frame.error } : {}),
+      ...httpField(frame.transport, frame.http),
+    };
+    this.trackAppend(this.observeSink, draft, false);
+  }
+
+  /**
+   * Register the append immediately so two proxies that share a sink stay in call order.
+   * The write queue only waits for that append and records failures.
+   */
+  private trackAppend(sink: CassetteSink, draft: InteractionDraft, adopt: boolean): void {
+    const pending = Promise.resolve(sink.append(draft, this.rules !== undefined ? { rules: this.rules } : {}));
+    this.writeQueue = this.writeQueue.then(async () => {
+      try {
+        const next = await pending;
+        if (adopt) {
+          this.cassette = next;
+        }
+      } catch (error) {
+        const asError = error instanceof Error ? error : new McpProxyError(String(error));
+        this.noteFailure(asError);
+      }
+    });
   }
 
   private noteFailure(error: Error): void {
@@ -931,6 +1004,30 @@ async function readExisting(path: string): Promise<Cassette | undefined> {
     }
     throw error;
   }
+}
+
+function enrichMismatch(error: unknown, cassette: Cassette | undefined, wire: WireMessage): Error {
+  if (!(error instanceof CassetteMismatchError) || cassette === undefined || wire.type === "response") {
+    return error instanceof Error ? error : new McpProxyError(String(error));
+  }
+  const expected =
+    error.expected === undefined
+      ? undefined
+      : cassette.interactions.find((item) => item.seq === error.expected?.seq);
+  if (expected === undefined || expected.kind !== "mcp") {
+    return error;
+  }
+  const left = canonicalize({ method: expected.message.method, params: expected.message.params ?? null });
+  const right = canonicalize({ method: wire.message.method, params: wire.message.params ?? null });
+  if (left === right) {
+    return error;
+  }
+  return new CassetteMismatchError(
+    `${error.message}\n\nexpected ${left}\nreceived ${right}`,
+    error.reason,
+    error.actualHash,
+    error.expected,
+  );
 }
 
 function isNotFound(error: unknown): boolean {
