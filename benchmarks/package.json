@@ -1,0 +1,33 @@
+{
+  "name": "cassette-benchmarks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Live record/replay benchmarks of Cassette against real MCP agents",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "fake": "tsx src/run.ts --fake",
+    "live": "tsx src/run.ts --live"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.115",
+    "@ai-sdk/mcp": "^2.0.110",
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@langchain/anthropic": "^1.6.8",
+    "@langchain/core": "^1.5.3",
+    "@langchain/mcp-adapters": "^2.0.3",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server-everything": "^2.4.1",
+    "@modelcontextprotocol/server-filesystem": "^2.4.2",
+    "@modelcontextprotocol/server-memory": "^2.2.3",
+    "@modelcontextprotocol/server-sequential-thinking": "^2.2.1",
+    "ai": "^7.1.1",
+    "cassette-core": "workspace:*",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

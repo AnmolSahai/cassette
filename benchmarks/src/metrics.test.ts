@@ -1,0 +1,74 @@
+import { createCassette, recordInteraction, type Cassette } from "cassette-core";
+import { describe, expect, it } from "vitest";
+
+import { metricsFromCassette } from "./metrics.js";
+import { estimateUsd } from "./prices.js";
+
+describe("benchmark metrics", () => {
+  it("sums Anthropic usage, tool calls, and upstream time", () => {
+    const metrics = metricsFromCassette(sample(), "claude-haiku-4-5");
+    expect(metrics.llmCalls).toBe(1);
+    expect(metrics.toolCalls).toBe(1);
+    expect(metrics.inputTokens).toBe(100);
+    expect(metrics.outputTokens).toBe(20);
+    expect(metrics.cacheReadTokens).toBe(50);
+    expect(metrics.cacheWriteTokens).toBe(10);
+    expect(metrics.recordedUpstreamMs).toBe(415);
+    expect(metrics.priceKnown).toBe(true);
+    expect(metrics.estimatedUsd).toBe(
+      estimateUsd(
+        { inputTokens: 100, outputTokens: 20, cacheReadTokens: 50, cacheWriteTokens: 10 },
+        metrics.price,
+      ),
+    );
+    expect(metrics.estimatedUsd).toBe(0.000218);
+  });
+
+  it("marks an unknown model so the dollar figure is not quoted as that model's price", () => {
+    const metrics = metricsFromCassette(sample(), "claude-unknown");
+    expect(metrics.priceKnown).toBe(false);
+  });
+});
+
+function sample(): Cassette {
+  let cassette = createCassette("sample");
+  cassette = recordInteraction(cassette, {
+    kind: "llm",
+    provider: "anthropic",
+    request: {
+      method: "POST",
+      url: "https://api.anthropic.com/v1/messages",
+      headers: {},
+      body: { messages: [] },
+    },
+    response: {
+      status: 200,
+      headers: {},
+      body: {
+        content: [{ type: "tool_use", name: "echo", input: { message: "hi" } }],
+        usage: {
+          input_tokens: 100,
+          output_tokens: 20,
+          cache_read_input_tokens: 50,
+          cache_creation_input_tokens: 10,
+        },
+      },
+    },
+    timing: { offsetMs: 0, durationMs: 400 },
+  });
+  cassette = recordInteraction(cassette, {
+    kind: "mcp",
+    transport: "stdio",
+    session: { id: "mcp-1" },
+    direction: "client-to-server",
+    message: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "echo", arguments: { message: "hi" } },
+    },
+    response: { jsonrpc: "2.0", id: 1, result: {} },
+    timing: { offsetMs: 400, durationMs: 15 },
+  });
+  return cassette;
+}
