@@ -8,21 +8,22 @@ Live numbers are produced by [`.github/workflows/benchmarks.yml`](../.github/wor
 
 ## Results
 
-The `ANTHROPIC_API_KEY` repository secret was not set when this branch's benchmark workflow ran (run `48144545110` failed in the "Require Anthropic API key" step, before any model call). There is no live token or dollar table yet. Re-run the workflow after adding the secret; it writes `benchmarks/results/live.json` and the cassettes, and fails closed if a cassette still contains a key.
+Measured on `claude-haiku-4-5` in [benchmark run 48164137881](https://github.com/AnmolSahai/cassette/actions/runs/48164137881). The cassettes are `benchmarks/cassettes/` and the raw rows are `benchmarks/results/live.json`. Auth headers in those files are `[REDACTED]`. Strict replay was exact for all five agents: same answer, exit 0, MCP server not running. Hybrid was exact for four of five.
 
-What the fake suite did prove, on Node 22, against the real reference servers:
+| Scenario | Transport | Live | Strict replay | Speedup | Tools | Tokens in / out | Recorded cost | Saved on strict replay | Hybrid |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| filesystem-sdk | stdio | 3.0s | 1.1s | 2.7× | 2 | 1,861 / 105 | $0.002386 | $0.002386 | exact |
+| memory-ai | stdio | 3.9s | 1.0s | 4.0× | 2 | 3,157 / 200 | $0.004157 | $0.004157 | missed `search_nodes` |
+| everything-langchain | stdio | 3.5s | 1.8s | 2.0× | 2 | 1,692 / 119 | $0.002287 | $0.002287 | exact |
+| http-memory | streamable HTTP | 2.7s | 0.9s | 2.8× | 2 | 2,596 / 122 | $0.003206 | $0.003206 | exact |
+| sequential-sdk | stdio | 3.4s | 1.1s | 3.2× | 2 | 2,787 / 214 | $0.003857 | $0.003857 | exact |
+| **All five** | | | | | **10** | **12,093 / 760** | **$0.015893** | **$0.015893** | **4 / 5** |
 
-| Scenario | Transport | Strict replay | Hybrid replay | Tool calls |
-| --- | --- | --- | --- | --- |
-| filesystem-sdk | stdio | exact | exact | 2 |
-| memory-ai | stdio | exact | exact | 2 |
-| everything-langchain | stdio | exact | exact | 2 |
-| http-memory | streamable HTTP | exact | exact | 2 |
-| sequential-sdk | stdio | exact | exact | 2 |
+Wall clocks are the whole `cassette` process. The model and tool time inside the recording (`recordedUpstreamMs`) was 1.6s, 2.7s, 1.6s, 1.7s, and 2.2s. Replay still starts Node, tsx, and the MCP handshake, so the fastest replay was 0.9s rather than a few milliseconds. Strict replay spends $0, so the saved column is the recorded cost. Replaying every cassette once saves $0.015893.
 
-Those runs use a scripted model, so the wall clock is process startup (about 0.6–1.2s) and is not a model-latency number. The live table, once the secret exists, is the one that compares Claude's latency to offline replay. Columns to fill from `live.json`: live wall ms, strict replay wall ms, tool calls, input/output tokens, estimated USD, USD saved by strict replay (the full recorded cost, because replay spends $0), and whether hybrid was exact.
+That run also paid for hybrid, which calls Anthropic again. Hybrid cost $0.014785. One case (filesystem) spent $0.000072 more on the second call than on the recording. The workflow total for record plus hybrid was **$0.030678**. No cache tokens were reported.
 
-Wall clocks are the `cassette` process, including proxy startup and the agent. `recordedUpstreamMs` is the sum of interaction `durationMs`. Strict exact means the replay exited 0 and printed the same `BENCH` answer as the recording.
+`memory-ai` strict replay was exact. Hybrid called `create_entities` and then answered `FINAL Ada keeps cassettes` without `search_nodes`, so the cassette still had that call left. The workflow does not fail the job on a hybrid miss when strict replay passed.
 
 ## Scenarios
 
@@ -65,7 +66,10 @@ The dummy key is sent only as far as the local proxy. Strict replay does not for
 
 ## Gaps
 
+- Replay wall clock stays near a second because the agent process still starts. The vitest adapter, which does not spawn that process, is the path that finishes in tens of milliseconds.
+- Hybrid compares the LLM tool sequence and the MCP tool sequence separately. A model that returns two tool calls in one response, and a later run that alternates, still match. A skipped or reworded tool call does not. `memory-ai` hybrid skipped `search_nodes`.
 - The CLI records through `cassette-llm-proxy` and `cassette-mcp-proxy` into one shared cassette. Streamable HTTP POST responses that arrive as SSE are replayed from that file, including `mcp-session-id`. A long-lived GET stream still does not resume with `Last-Event-ID`; events are sent again from the cassette. These reference servers answer GET with 405, which the clients treat as "no side channel."
+- `claude-haiku-4-5` rejects a `temperature` field. LangChain's default sampling parameter has to be cleared or the request is a 400.
 - The five agents speak the 2025 `initialize` handshake (`protocolVersionDiscovery: false`, LangChain `mode: "legacy"`). The reference servers also serve 2026-07-28 `server/discover`. That request shape is not in this suite.
 - `@anthropic-ai/sdk` 1.18 has no `temperature` field on `messages.create`. These runs send `thinking: { type: "disabled" }` so Haiku does not spend the output budget on reasoning. Hybrid replay still needs the model to repeat the same tool arguments and the same final line. A wording change is a hybrid miss, not a Cassette mismatch.
 - Vercel AI SDK treats `ANTHROPIC_BASE_URL` as already including `/v1`, except for the literal host `https://api.anthropic.com`. Cassette sets the bare proxy origin, so the memory agent passes `${ANTHROPIC_BASE_URL}/v1` as `baseURL`. The official SDK and LangChain want the bare origin.

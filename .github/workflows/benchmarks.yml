@@ -5,6 +5,10 @@ on:
   push:
     branches:
       - "bench/**"
+    paths-ignore:
+      - "docs/**"
+      - "benchmarks/cassettes/**"
+      - "benchmarks/results/**"
 
 concurrency:
   group: benchmarks-${{ github.workflow }}-${{ github.ref }}
