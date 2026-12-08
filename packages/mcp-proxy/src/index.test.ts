@@ -1,16 +1,27 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { startMcpProxy } from "./index.js";
+import { McpProxyError, startMcpProxy } from "./index.js";
 
-describe("cassette-mcp-proxy", () => {
-  it("is a stub until the proxy phase", async () => {
+describe("startMcpProxy", () => {
+  it("rejects record mode without a server command or upstream", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "cassette-mcp-"));
     await expect(
       startMcpProxy({
-        cassettePath: "run.cassette.json",
+        cassettePath: join(dir, "run.cassette.json"),
         mode: "record",
         transport: "stdio",
-        command: "server",
       }),
-    ).rejects.toThrow(/cassette-mcp-proxy is not implemented/);
+    ).rejects.toThrow(McpProxyError);
+    await expect(
+      startMcpProxy({
+        cassettePath: join(dir, "run.cassette.json"),
+        mode: "record",
+        transport: "streamable-http",
+      }),
+    ).rejects.toThrow(/requires upstream/);
   });
 });
