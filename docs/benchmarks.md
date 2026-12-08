@@ -23,7 +23,7 @@ Wall clocks are the whole `cassette` process. The model and tool time inside the
 
 That run also paid for hybrid, which calls Anthropic again. Hybrid cost $0.014785. One case (filesystem) spent $0.000072 more on the second call than on the recording. The workflow total for record plus hybrid was **$0.030678**. No cache tokens were reported.
 
-`memory-ai` strict replay was exact. Hybrid called `create_entities` and then answered `FINAL Ada keeps cassettes` without `search_nodes`, so the cassette still had that call left. The workflow does not fail the job on a hybrid miss when strict replay passed.
+`memory-ai` strict replay was exact. On this recording, hybrid called `create_entities` and then answered `FINAL Ada keeps cassettes` without `search_nodes`, so the cassette still had that call left. A second workflow run ([48166453311](https://github.com/AnmolSahai/cassette/actions/runs/48166453311)) was strict-exact for all five again, and `memory-ai` hybrid matched that time. Hybrid for that agent is 1/2. The workflow does not fail the job on a hybrid miss when strict replay passed. The table and the committed cassettes are from run 48164137881.
 
 ## Scenarios
 
