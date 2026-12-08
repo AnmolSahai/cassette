@@ -13,10 +13,7 @@ export async function startHttpProxy(options: McpProxyOptions, store: CassetteSt
   const path = options.path ?? MCP_PROXY_PATH;
   const host = options.listen?.host ?? "127.0.0.1";
   const port = options.listen?.port ?? 0;
-  const upstream = options.upstream === undefined ? undefined : new URL(options.upstream);
-  if (!store.servesFromCassette && upstream === undefined) {
-    throw new McpProxyError("Streamable HTTP record mode requires upstream");
-  }
+  const upstream = options.upstream === undefined || options.upstream.length === 0 ? undefined : new URL(options.upstream);
   const listeners = new Map<string, Set<ServerResponse>>();
   const sockets = new Set<Socket>();
   const server = createServer((req, res) => {
@@ -65,6 +62,7 @@ export async function startHttpProxy(options: McpProxyOptions, store: CassetteSt
     url: address.url,
     getCassette: () => store.getCassette(),
     getFailure: () => store.getFailure(),
+    getConsumedSeqs: () => store.getConsumedSeqs(),
     stop: () => {
       stopPromise ??= (async () => {
         for (const socket of sockets) {

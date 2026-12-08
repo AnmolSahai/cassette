@@ -7,8 +7,8 @@
     "generator": "cassette-cli@0.0.0",
     "mcpSessionId": "mcp-1",
     "mcpTransport": "streamable-http",
-    "mcpUpstream": "http://127.0.0.1:35649",
-    "openaiUpstream": "http://127.0.0.1:40979"
+    "mcpUpstream": "http://127.0.0.1:35599",
+    "openaiUpstream": "http://127.0.0.1:38799"
   },
   "interactions": [
     {
@@ -51,11 +51,15 @@
       "http": {
         "request": {
           "method": "POST",
-          "url": "http://127.0.0.1:35649/mcp",
+          "url": "http://127.0.0.1:39507/mcp",
           "headers": {
             "accept": "application/json",
+            "accept-encoding": "gzip, deflate",
             "accept-language": "*",
+            "connection": "keep-alive",
+            "content-length": "160",
             "content-type": "application/json",
+            "host": "127.0.0.1:39507",
             "sec-fetch-mode": "cors",
             "user-agent": "node"
           }
@@ -63,13 +67,17 @@
         "response": {
           "status": 200,
           "headers": {
-            "content-type": "application/json; charset=utf-8"
+            "connection": "keep-alive",
+            "content-length": "142",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Tue, 08 Dec 2026 18:12:23 GMT",
+            "keep-alive": "timeout=5"
           }
         }
       },
       "timing": {
-        "offsetMs": 15,
-        "durationMs": 311
+        "offsetMs": 16,
+        "durationMs": 308
       },
       "match": {
         "inputHash": "sha256:d007ab05a77dbefd2b6c6433faf348b93a69a8124ff39370deb7d63baf24a646",
@@ -88,12 +96,16 @@
       },
       "request": {
         "method": "POST",
-        "url": "http://127.0.0.1:40979/v1/chat/completions",
+        "url": "https://api.openai.com/v1/chat/completions",
         "headers": {
           "accept": "*/*",
+          "accept-encoding": "gzip, deflate",
           "accept-language": "*",
           "authorization": "[REDACTED]",
+          "connection": "keep-alive",
+          "content-length": "337",
           "content-type": "application/json",
+          "host": "127.0.0.1:43103",
           "sec-fetch-mode": "cors",
           "user-agent": "node"
         },
@@ -131,7 +143,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json; charset=utf-8"
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 18:12:23 GMT"
         },
         "body": {
           "choices": [
@@ -158,11 +171,11 @@
       },
       "timing": {
         "offsetMs": 333,
-        "durationMs": 302
+        "durationMs": 305
       },
       "match": {
-        "inputHash": "sha256:630777a5d7a8a772c5e1912e1afcd605f5a39e133d3f85aa7e4c7fd3861cfbe2",
-        "chainHash": "sha256:fa1611bdd9a331f9f17f6fbf6e478b26d0815a16203c1ff8869bc5646bcbf412",
+        "inputHash": "sha256:622fb7b66d8350274b2d17fa5ed8632ca0c8df3d5eb4c26b6a4c645bd41f5763",
+        "chainHash": "sha256:2cf24b50d371acf3ab27167d3a708dff3058f5d38fa6cfa5dcd20f3bf2fd2ac5",
         "occurrence": 0
       },
       "redactions": [
@@ -209,11 +222,15 @@
       "http": {
         "request": {
           "method": "POST",
-          "url": "http://127.0.0.1:35649/mcp",
+          "url": "http://127.0.0.1:39507/mcp",
           "headers": {
             "accept": "application/json",
+            "accept-encoding": "gzip, deflate",
             "accept-language": "*",
+            "connection": "keep-alive",
+            "content-length": "109",
             "content-type": "application/json",
+            "host": "127.0.0.1:39507",
             "sec-fetch-mode": "cors",
             "user-agent": "node"
           }
@@ -221,13 +238,17 @@
         "response": {
           "status": 200,
           "headers": {
-            "content-type": "application/json; charset=utf-8"
+            "connection": "keep-alive",
+            "content-length": "94",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Tue, 08 Dec 2026 18:12:23 GMT",
+            "keep-alive": "timeout=5"
           }
         }
       },
       "timing": {
-        "offsetMs": 638,
-        "durationMs": 302
+        "offsetMs": 643,
+        "durationMs": 303
       },
       "match": {
         "inputHash": "sha256:7648181078c547404bcac7a716da95fc02b809e4b3847dacbc6d4b3690f06126",
@@ -246,12 +267,16 @@
       },
       "request": {
         "method": "POST",
-        "url": "http://127.0.0.1:40979/v1/chat/completions",
+        "url": "https://api.openai.com/v1/chat/completions",
         "headers": {
           "accept": "*/*",
+          "accept-encoding": "gzip, deflate",
           "accept-language": "*",
           "authorization": "[REDACTED]",
+          "connection": "keep-alive",
+          "content-length": "569",
           "content-type": "application/json",
+          "host": "127.0.0.1:43103",
           "sec-fetch-mode": "cors",
           "user-agent": "node"
         },
@@ -308,7 +333,8 @@
       "response": {
         "status": 200,
         "headers": {
-          "content-type": "application/json; charset=utf-8"
+          "content-type": "application/json; charset=utf-8",
+          "date": "Tue, 08 Dec 2026 18:12:24 GMT"
         },
         "body": {
           "choices": [
@@ -324,12 +350,12 @@
         }
       },
       "timing": {
-        "offsetMs": 943,
+        "offsetMs": 951,
         "durationMs": 303
       },
       "match": {
-        "inputHash": "sha256:b6b760f0f3530cf2c1f1d3bd56c413367002d2325b444c859df60b9f25bac950",
-        "chainHash": "sha256:3ba510ab589d9962dc4e1fc1b9e52bd45f8e57af3e99a889af5980ca9ebbc739",
+        "inputHash": "sha256:3a53e0bd00d0a1b2bf899c0bcc5e242b1ce0326d4d14467c7a3ef886072a8619",
+        "chainHash": "sha256:d50da5b063adb310561e4619ee63c28d9e1d9dd1087d44d06155921a7130579c",
         "occurrence": 0
       },
       "redactions": [

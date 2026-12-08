@@ -43,7 +43,7 @@ Messages are newline-delimited JSON-RPC. Record mode forwards the original line 
 
 The proxy listens on `listen` (default `127.0.0.1` and an ephemeral port) at `path` (default `/mcp`). Point the MCP client at `handle.url`.
 
-In record mode `upstream` is the real MCP endpoint (`http://127.0.0.1:3000/mcp`). POST, GET SSE, and DELETE are forwarded. `Mcp-Session-Id` is passed through. SSE bodies are streamed, not buffered, so a server can ask the client for something and then finish the tool result.
+In record mode `upstream` is the real MCP endpoint (`http://127.0.0.1:3000/mcp`). The proxy can listen before `upstream` is known; a record request without it fails. POST, GET SSE, and DELETE are forwarded. `Mcp-Session-Id` is passed through. SSE bodies are streamed, not buffered, so a server can ask the client for something and then finish the tool result.
 
 In replay mode the upstream is not contacted. JSON responses are served from the cassette. A recorded `text/event-stream` response, or any in-band server message that preceded the response, is replayed as SSE. GET replays server messages that were recorded on the GET stream.
 
@@ -80,6 +80,8 @@ Call `assertIntegrity` happens inside startup via `readCassette` before any repl
 | `onFailure` | Called once on the first mismatch or record error. |
 | `requestTimeoutMs` | Record-mode HTTP upstream timeout. |
 | `sessionId` | Pin one cassette session id. |
+| `sink` | Shared `CassetteSink`. When set, this proxy does not read or write `cassettePath`. |
+| `observeSink` | Replay-only sink for the calls that were served. Hybrid replay uses it for the live transcript. |
 
 ## Known gaps
 

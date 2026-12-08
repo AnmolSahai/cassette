@@ -8,12 +8,12 @@ export interface Fixture {
   close(): Promise<void>;
 }
 
-export async function startLlmFixture(finalText = "notes.txt says hello"): Promise<Fixture> {
+export async function startLlmFixture(finalText = "notes.txt says hello", toolName = "read_file"): Promise<Fixture> {
   return listen(async (_req, res) => {
     const raw = await readBody(_req);
     const body = JSON.parse(raw.toString("utf8")) as { messages?: unknown[] };
     const calls = Array.isArray(body.messages) ? body.messages.length : 1;
-    const payload = calls > 1 ? finalResponse(finalText) : toolResponse();
+    const payload = calls > 1 ? finalResponse(finalText) : toolResponse(toolName);
     json(res, payload);
   });
 }
@@ -119,7 +119,7 @@ rl.on("line", (line) => {
 });
 `;
 
-function toolResponse(): unknown {
+function toolResponse(toolName: string): unknown {
   return {
     id: "chatcmpl-notes-1",
     choices: [
@@ -132,7 +132,7 @@ function toolResponse(): unknown {
             {
               id: "call_read_notes",
               type: "function",
-              function: { name: "read_file", arguments: "{\"path\":\"notes.txt\"}" },
+              function: { name: toolName, arguments: "{\"path\":\"notes.txt\"}" },
             },
           ],
         },

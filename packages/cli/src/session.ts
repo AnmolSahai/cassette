@@ -1,10 +1,14 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  CassetteJournal,
+  createCassette,
   readCassette,
   writeCassette,
   type Cassette,
   type CassetteMode,
+  type CassetteSink,
   type McpTransport,
   type RedactionRule,
 } from "cassette-core";
@@ -14,7 +18,7 @@ import { stripOrigin } from "./http.js";
 import { cassetteNameFromPath } from "./paths.js";
 import { CassetteStore, cassetteForRecord, type Divergence } from "./store.js";
 import { isPlainObject } from "./util.js";
-import { startWiredProxies, type ProxyHandle } from "./wiring.js";
+import { llmPreloadPath, startWiredProxies, type ProxyHandle } from "./wiring.js";
 
 const DEFAULT_OPENAI = "https://api.openai.com";
 const DEFAULT_ANTHROPIC = "https://api.anthropic.com";
@@ -35,6 +39,8 @@ export interface SessionOptions {
   mcpSessionId?: string;
   rules?: readonly RedactionRule[];
   description?: string;
+  /** Patch the child with the fetch preload instead of the LLM base-URL proxy. */
+  llmPreload?: boolean;
 }
 
 export interface SessionResult {
@@ -49,6 +55,8 @@ export interface CassetteSession {
   mode: CassetteMode;
   cassettePath: string;
   llmBaseUrl: string;
+  /** Set when the child should load the fetch preload instead of using the HTTP proxy. */
+  preloadPath?: string;
   mcpUrl?: string;
   mcpStdioPort?: number;
   env: Record<string, string>;
@@ -90,23 +98,42 @@ export async function openSession(options: SessionOptions): Promise<CassetteSess
   if (cassette === undefined) {
     throw new Error(`No cassette at ${options.cassettePath}.`);
   }
-  const store = new CassetteStore({
-    mode,
+  const preload = options.llmPreload === true;
+  const sharedRecord = preload && mode === "record";
+  if (sharedRecord) {
+    await mkdir(path.dirname(options.cassettePath), { recursive: true });
+    await writeCassette(options.cassettePath, cassette);
+  }
+  const journal = await CassetteJournal.create({
     cassette,
-    rules: options.rules,
-    openaiUpstream,
-    anthropicUpstream,
-    ...(mcpUpstream !== undefined ? { mcpUpstream } : {}),
-    mcpTransport,
-    mcpSessionId,
+    ...(mode === "record" ? { path: options.cassettePath, sharedFile: sharedRecord } : {}),
+    ...(options.rules !== undefined ? { rules: options.rules } : {}),
   });
+  const live = await openLiveJournal(mode, cassette.name, preload, options.rules);
+  const consumedPath = preload
+    ? path.join(tmpdir(), `cassette-llm-consumed-${process.pid}-${Date.now()}.json`)
+    : undefined;
+  const store = new CassetteStore({ mode, cassette });
+  const rules = options.rules;
+  const fail = (error: Error): void => {
+    store.diverge(error.message);
+  };
   const proxies = await startWiredProxies({
-    llm: {
-      cassettePath: options.cassettePath,
-      mode,
-      listen: { host, port: options.llmPort ?? 0 },
-      upstreams: { openai: openaiUpstream, anthropic: anthropicUpstream },
-    },
+    ...(preload
+      ? {}
+      : {
+          llm: {
+            cassettePath: options.cassettePath,
+            mode,
+            listen: { host, port: options.llmPort ?? 0 },
+            upstreams: { openai: openaiUpstream, anthropic: anthropicUpstream },
+            sink: mode === "replay-hybrid" ? live?.journal : journal,
+            ...(rules !== undefined ? { rules } : {}),
+            name: cassette.name,
+            ...(cassette.meta !== undefined ? { meta: cassette.meta } : {}),
+            onFailure: fail,
+          },
+        }),
     mcp: {
       cassettePath: options.cassettePath,
       mode,
@@ -114,29 +141,88 @@ export async function openSession(options: SessionOptions): Promise<CassetteSess
       ...(options.mcpCommand !== undefined ? { command: options.mcpCommand } : {}),
       ...(options.mcpArgs !== undefined ? { args: options.mcpArgs } : {}),
       listen: { host, port: options.mcpPort ?? 0 },
+      ...(mcpUpstream !== undefined ? { upstream: mcpUpstream } : {}),
+      sessionId: mcpSessionId,
+      sink: journal,
+      ...(live !== undefined ? { observeSink: live.journal } : {}),
+      ...(rules !== undefined ? { rules } : {}),
+      name: cassette.name,
+      recordedAt: null,
+      onFailure: fail,
     },
-    store,
   });
-  const mcpUrl = mcpTransport === "streamable-http" ? `${proxies.mcp.url}/mcp` : undefined;
+  const preloadPath = preload ? llmPreloadPath() : undefined;
+  const llmBaseUrl = preload ? DEFAULT_OPENAI : proxies.llm.url;
+  const mcpUrl = mcpTransport === "streamable-http" ? proxies.mcp.url : undefined;
   const mcpStdioPort = mcpTransport === "stdio" ? proxies.mcp.port : undefined;
   return new OpenSession({
     mode,
     cassettePath: options.cassettePath,
-    llmBaseUrl: proxies.llm.url,
+    llmBaseUrl,
+    ...(preloadPath !== undefined ? { preloadPath } : {}),
     ...(mcpUrl !== undefined ? { mcpUrl } : {}),
     ...(mcpStdioPort !== undefined ? { mcpStdioPort } : {}),
     env: proxyEnv({
       mode,
       cassettePath: options.cassettePath,
-      llmBaseUrl: proxies.llm.url,
+      llmBaseUrl,
       mcpTransport,
       ...(mcpUrl !== undefined ? { mcpUrl } : {}),
       ...(mcpStdioPort !== undefined ? { mcpStdioPort } : {}),
+      ...(preload
+        ? {
+            preload: {
+              openaiUpstream,
+              anthropicUpstream,
+              ...(live?.path !== undefined ? { recordTo: live.path } : {}),
+              ...(consumedPath !== undefined ? { consumedPath } : {}),
+            },
+          }
+        : {}),
     }),
     store,
+    journal,
+    sharedRecord,
     llm: proxies.llm,
     mcp: proxies.mcp,
+    ...(live !== undefined ? { liveJournal: live.journal, livePath: live.path } : {}),
+    ...(consumedPath !== undefined ? { consumedPath } : {}),
   });
+}
+
+interface LiveJournal {
+  journal: CassetteJournal;
+  path?: string;
+}
+
+async function openLiveJournal(
+  mode: CassetteMode,
+  name: string,
+  preload: boolean,
+  rules: readonly RedactionRule[] | undefined,
+): Promise<LiveJournal | undefined> {
+  if (mode !== "replay-hybrid") {
+    return undefined;
+  }
+  const cassette = createCassette(`${name}-live`);
+  if (!preload) {
+    return {
+      journal: await CassetteJournal.create({
+        cassette,
+        ...(rules !== undefined ? { rules } : {}),
+      }),
+    };
+  }
+  const livePath = path.join(tmpdir(), `cassette-live-${process.pid}-${Date.now()}.cassette.json`);
+  return {
+    path: livePath,
+    journal: await CassetteJournal.create({
+      cassette,
+      path: livePath,
+      sharedFile: true,
+      ...(rules !== undefined ? { rules } : {}),
+    }),
+  };
 }
 
 interface OpenSessionOptions {
@@ -145,10 +231,16 @@ interface OpenSessionOptions {
   llmBaseUrl: string;
   env: Record<string, string>;
   store: CassetteStore;
+  journal: CassetteSink;
+  sharedRecord: boolean;
   llm: ProxyHandle;
   mcp: ProxyHandle;
+  preloadPath?: string;
   mcpUrl?: string;
   mcpStdioPort?: number;
+  liveJournal?: CassetteSink;
+  livePath?: string;
+  consumedPath?: string;
 }
 
 class OpenSession implements CassetteSession {
@@ -156,11 +248,17 @@ class OpenSession implements CassetteSession {
   readonly cassettePath: string;
   readonly llmBaseUrl: string;
   readonly env: Record<string, string>;
+  readonly preloadPath?: string;
   readonly mcpUrl?: string;
   readonly mcpStdioPort?: number;
   private readonly store: CassetteStore;
+  private readonly journal: CassetteSink;
+  private readonly sharedRecord: boolean;
   private readonly llm: ProxyHandle;
   private readonly mcp: ProxyHandle;
+  private readonly liveJournal: CassetteSink | undefined;
+  private readonly livePath: string | undefined;
+  private readonly consumedPath: string | undefined;
   private result: SessionResult | undefined;
 
   constructor(options: OpenSessionOptions) {
@@ -168,11 +266,17 @@ class OpenSession implements CassetteSession {
     this.cassettePath = options.cassettePath;
     this.llmBaseUrl = options.llmBaseUrl;
     this.env = options.env;
+    this.preloadPath = options.preloadPath;
     this.store = options.store;
+    this.journal = options.journal;
+    this.sharedRecord = options.sharedRecord;
     this.llm = options.llm;
     this.mcp = options.mcp;
     this.mcpUrl = options.mcpUrl;
     this.mcpStdioPort = options.mcpStdioPort;
+    this.liveJournal = options.liveJournal;
+    this.livePath = options.livePath;
+    this.consumedPath = options.consumedPath;
   }
 
   onDivergence(callback: () => void): void {
@@ -185,13 +289,18 @@ class OpenSession implements CassetteSession {
     }
     await this.llm.close();
     await this.mcp.close();
-    const snapshot = this.store.snapshot();
+    await this.journal.flush();
+    await this.liveJournal?.flush();
+    const snapshot = this.sharedRecord ? await readCassette(this.cassettePath) : await this.journal.reload();
     const write = options.write ?? this.mode === "record";
     if (write && this.mode === "record" && (options.allowEmpty === true || snapshot.interactions.length > 0)) {
       await mkdir(path.dirname(this.cassettePath), { recursive: true });
       await writeCassette(this.cassettePath, snapshot);
     }
-    const finished = this.store.finish();
+    const live = await this.liveCassette();
+    const consumed = [...this.llm.consumed(), ...this.mcp.consumed(), ...(await readConsumed(this.consumedPath))];
+    const finished = this.store.finish({ consumed, ...(live !== undefined ? { live } : {}) });
+    await this.cleanupTemps();
     const lines: string[] = [];
     if (finished.divergence !== undefined) {
       lines.push(`CASSETTE DIVERGED\n${finished.divergence.message}`);
@@ -211,6 +320,48 @@ class OpenSession implements CassetteSession {
       ...(finished.hybridSame !== undefined ? { hybridSame: finished.hybridSame } : {}),
     };
     return this.result;
+  }
+
+  private async liveCassette(): Promise<Cassette | undefined> {
+    if (this.livePath !== undefined) {
+      try {
+        return await readCassette(this.livePath);
+      } catch (error) {
+        if (!isEnoent(error)) {
+          throw error;
+        }
+      }
+    }
+    if (this.liveJournal === undefined) {
+      return undefined;
+    }
+    return this.liveJournal.reload();
+  }
+
+  private async cleanupTemps(): Promise<void> {
+    const paths = [this.livePath, this.consumedPath].filter((value): value is string => value !== undefined);
+    await Promise.all(paths.map((file) => rm(file, { force: true })));
+    if (this.livePath !== undefined) {
+      await rm(`${this.livePath}.lock`, { force: true });
+    }
+  }
+}
+
+async function readConsumed(file: string | undefined): Promise<number[]> {
+  if (file === undefined) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter((value): value is number => typeof value === "number");
+  } catch (error) {
+    if (isEnoent(error)) {
+      return [];
+    }
+    throw error;
   }
 }
 

@@ -51,10 +51,7 @@ function validate(options: McpProxyOptions): void {
       }
       return;
     case "streamable-http":
-      if (options.mode === "record") {
-        if (options.upstream === undefined || options.upstream.length === 0) {
-          throw new McpProxyError("Streamable HTTP record mode requires upstream");
-        }
+      if (options.mode === "record" && options.upstream !== undefined && options.upstream.length > 0) {
         let url: URL;
         try {
           url = new URL(options.upstream);

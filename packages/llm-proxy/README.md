@@ -141,7 +141,9 @@ Use the proxy or the preload, not both, for a single client. A client whose base
 | `isLlmRequestUrl(url)` | Path check, no session required. |
 | `LlmProxyError` | Proxy failures (`statusCode` is the HTTP status). Mismatches stay `CassetteMismatchError`. |
 
-`LlmSessionOptions` fields: `mode`, `cassettePath`, `recordTo`, `upstreams`, `recordOrigins`, `rules`, `name`, `recordedAt`, `meta`, `preserveTiming`, `timeoutMs` (default 120000), `maxBodyBytes` (default 32 MiB), `sessionId`, `upstreamFetch`.
+`LlmSessionOptions` fields: `mode`, `cassettePath`, `recordTo`, `upstreams`, `recordOrigins`, `rules`, `name`, `recordedAt`, `meta`, `preserveTiming`, `timeoutMs` (default 120000), `maxBodyBytes` (default 32 MiB), `sessionId`, `upstreamFetch`, `sink`, `onFailure`, `sharedWriter`, `consumedPath`.
+
+Pass a `CassetteSink` from `cassette-core` (`CassetteJournal`) as `sink` when an MCP proxy must append to the same cassette. The session then does not read or write `cassettePath` itself. `sharedWriter` opens that journal on the file with a lock, which is what the fetch preload uses so a child process and the MCP proxy cannot clobber each other. Leave both unset for a session that owns the file alone.
 
 Pass the same `rules` at record and replay. A rule that changes a matched field changes `inputHash`.
 

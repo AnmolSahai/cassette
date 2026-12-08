@@ -113,6 +113,7 @@ export async function startStdioProxy(options: McpProxyOptions, store: CassetteS
     cassettePath: options.cassettePath,
     getCassette: () => store.getCassette(),
     getFailure: () => store.getFailure(),
+    getConsumedSeqs: () => store.getConsumedSeqs(),
     stop: () => {
       stopPromise ??= (async () => {
         shuttingDown = true;
@@ -141,6 +142,8 @@ export function storeOptions(options: McpProxyOptions, transport: McpTransport):
     ...(options.append !== undefined ? { append: options.append } : {}),
     ...(options.rules !== undefined ? { rules: options.rules } : {}),
     ...(options.onFailure !== undefined ? { onFailure: options.onFailure } : {}),
+    ...(options.sink !== undefined ? { sink: options.sink } : {}),
+    ...(options.observeSink !== undefined ? { observeSink: options.observeSink } : {}),
   };
 }
 
