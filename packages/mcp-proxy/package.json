@@ -1,0 +1,23 @@
+{
+  "name": "cassette-mcp-proxy",
+  "version": "0.0.0",
+  "private": true,
+  "description": "STDIO and Streamable HTTP MCP proxy for Cassette",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "dependencies": {
+    "cassette-core": "workspace:*"
+  }
+}

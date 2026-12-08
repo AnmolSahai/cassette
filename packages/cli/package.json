@@ -1,0 +1,26 @@
+{
+  "name": "cassette-cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CLI for recording and replaying cassette files",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "cassette": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "dependencies": {
+    "cassette-core": "workspace:*"
+  }
+}
