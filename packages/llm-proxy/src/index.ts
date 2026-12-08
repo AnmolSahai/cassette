@@ -1,26 +1,24 @@
-import type { CassetteMode } from "cassette-core";
+export { LLM_PRELOAD_SPECIFIER, installLlmPreloadFromEnv, llmPreloadEnv } from "./preload-env.js"
+export type { LlmPreloadEnvInput } from "./preload-env.js"
 
-/**
- * OpenAI and Anthropic HTTP proxy.
- *
- * Owns the listen socket, provider detection, SSE assembly, and upstream forwarding.
- * Pass the raw request to `recordInteraction` / `assertMatch`. Core normalizes,
- * redacts, and hashes. Do not pre-strip auth headers and do not parse OpenAI
- * tool-call `arguments` strings into objects; those strings are part of the body hash.
- * Put the assembled SSE body on `response.body` and chunk times on
- * `timing.streamChunkOffsetsMs`.
- */
-export interface LlmProxyOptions {
-  cassettePath: string;
-  mode: CassetteMode;
-  listen: { host: string; port: number };
-  upstreams?: {
-    openai?: string;
-    anthropic?: string;
-  };
-}
+export {
+  DEFAULT_ANTHROPIC_ORIGIN,
+  DEFAULT_OPENAI_ORIGIN,
+  SUPPORTED_LLM_PATHS,
+  isLlmRequestUrl,
+} from "./providers.js"
+export type { KnownProvider, LlmUpstreams } from "./providers.js"
 
-export async function startLlmProxy(options: LlmProxyOptions): Promise<never> {
-  void options;
-  throw new Error("cassette-llm-proxy is not implemented. Phase 1 provides cassette-core only.");
-}
+export { LlmProxyError } from "./errors.js"
+
+export { LlmSession, createLlmSession } from "./session.js"
+export type { LlmDispatchResult, LlmIncomingCall, LlmSessionOptions } from "./session.js"
+
+export { startLlmProxy } from "./proxy.js"
+export type { LlmProxy, LlmProxyOptions } from "./proxy.js"
+
+export { installLlmFetchInterceptor } from "./interceptor.js"
+export type { LlmFetchInterceptor } from "./interceptor.js"
+
+export { createLlmDispatcher } from "./dispatcher.js"
+export type { LlmDispatcherOptions } from "./dispatcher.js"
