@@ -36,8 +36,11 @@ try {
     model: anthropic(MODEL),
     tools: selected,
     stopWhen: stepCountIs(4),
-    temperature: 0,
+    toolCallConcurrency: 1,
     maxOutputTokens: 256,
+    prepareStep: ({ stepNumber }) => ({
+      activeTools: stepNumber === 0 ? ["create_entities"] : ["search_nodes"],
+    }),
     prompt: `Call create_entities with one entity named "Ada", entityType "person", and observations ["keeps cassettes"].
 Then call search_nodes with query "Ada".
 Do not call any other tool.

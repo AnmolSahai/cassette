@@ -30,12 +30,14 @@ try {
   const headers = fakeHeaders();
   const model = new ChatAnthropic({
     model: MODEL,
-    temperature: 0,
     maxTokens: 256,
     streaming: false,
+    thinking: { type: "disabled" },
     ...(anthropicBaseUrl() !== undefined ? { anthropicApiUrl: anthropicBaseUrl() } : {}),
     ...(headers !== undefined ? { clientOptions: { defaultHeaders: headers } } : {}),
   });
+  // claude-haiku-4-5 rejects the temperature field. The base class still has a default.
+  model.temperature = undefined;
   const bound = model.bindTools(tools);
   const messages: BaseMessage[] = [
     new HumanMessage(`Call everything_echo with message "cassette", then call everything_get-sum with a 2 and b 3.

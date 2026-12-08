@@ -84,11 +84,14 @@ jobs:
         run: pnpm exec tsx benchmarks/src/run.ts --live
 
       - name: Scan cassettes for secrets
+        id: scan
+        if: always()
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: pnpm exec tsx benchmarks/src/scan.ts
 
       - name: Upload results
+        if: always() && steps.scan.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: cassette-benchmarks
