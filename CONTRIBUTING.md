@@ -23,6 +23,7 @@ CI runs those four commands. `pnpm test` does not require a prior build.
 - `packages/llm-proxy` — OpenAI and Anthropic HTTP.
 - `packages/vitest` — the Vitest adapter.
 - `packages/cli` — the `cassette` binary. The npm package name is `cassette-cli`.
+- `packages/mcp-server` — the MCP server coding agents call. The npm package name is `cassette-mcp-server`.
 
 Keep a change inside one package unless the format itself has to grow. Proxies should pass raw requests into core. Core normalizes, redacts, and hashes. Pre-parsing provider-specific JSON strings, or stripping headers before `recordInteraction`, changes the match hash.
 

@@ -1,6 +1,7 @@
 export { CASSETTE_MODES } from "cassette-core";
 export type { CassetteMode } from "cassette-core";
 
+export { resolveCassettePath } from "./paths.js";
 export { runCli } from "./cli.js";
 export type { CliOptions, CliResult } from "./cli.js";
 export { modeFromEnv, pushProcessEnv } from "./env.js";

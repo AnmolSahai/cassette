@@ -274,6 +274,18 @@ socket.on("data", (chunk) => {
   });
 });
 
+describe("cassette signal", () => {
+  it("stops the child when the signal aborts", async () => {
+    const dir = await tempDir();
+    const controller = new AbortController();
+    const result = await runCli(
+      ["record", "--cwd", dir, "--", process.execPath, "-e", "setInterval(() => {}, 1000)"],
+      { signal: controller.signal, onReady: () => controller.abort() },
+    );
+    expect(result.exitCode).not.toBe(0);
+  });
+});
+
 describe("cassette proxy", () => {
   it("prints the injected environment and stops when aborted", async () => {
     const dir = await tempDir();

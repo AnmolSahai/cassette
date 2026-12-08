@@ -16,6 +16,7 @@ export default defineConfig({
       "cassette-llm-proxy": `${root}packages/llm-proxy/src/index.ts`,
       "cassette-mcp-proxy": `${root}packages/mcp-proxy/src/index.ts`,
       "cassette-vitest": `${root}packages/vitest/src/index.ts`,
+      "cassette-mcp-server": `${root}packages/mcp-server/src/index.ts`,
     },
   },
 });

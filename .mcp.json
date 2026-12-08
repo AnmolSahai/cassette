@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cassette": {
+      "command": "node",
+      "args": ["packages/mcp-server/dist/bin.js"]
+    }
+  }
+}

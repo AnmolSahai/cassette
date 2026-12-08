@@ -8,7 +8,8 @@
       "cassette-cli": ["packages/cli/src/index.ts"],
       "cassette-mcp-proxy": ["packages/mcp-proxy/src/index.ts"],
       "cassette-llm-proxy": ["packages/llm-proxy/src/index.ts"],
-      "cassette-vitest": ["packages/vitest/src/index.ts"]
+      "cassette-vitest": ["packages/vitest/src/index.ts"],
+      "cassette-mcp-server": ["packages/mcp-server/src/index.ts"]
     },
     "types": ["node"]
   },

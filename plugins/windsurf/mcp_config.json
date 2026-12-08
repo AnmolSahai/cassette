@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cassette": {
+      "command": "node",
+      "args": ["REPLACE_WITH_CASSETTE_CHECKOUT/packages/mcp-server/dist/bin.js"]
+    }
+  }
+}
