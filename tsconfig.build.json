@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/core/tsconfig.build.json" },
+    { "path": "packages/cli/tsconfig.build.json" },
+    { "path": "packages/mcp-proxy/tsconfig.build.json" },
+    { "path": "packages/llm-proxy/tsconfig.build.json" },
+    { "path": "packages/vitest/tsconfig.build.json" }
+  ]
+}

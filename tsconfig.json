@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "cassette-core": ["packages/core/src/index.ts"],
+      "cassette-cli": ["packages/cli/src/index.ts"],
+      "cassette-mcp-proxy": ["packages/mcp-proxy/src/index.ts"],
+      "cassette-llm-proxy": ["packages/llm-proxy/src/index.ts"],
+      "cassette-vitest": ["packages/vitest/src/index.ts"]
+    },
+    "types": ["node"]
+  },
+  "include": ["packages/*/src/**/*.ts", "vitest.config.ts"],
+  "exclude": ["**/dist/**"]
+}
