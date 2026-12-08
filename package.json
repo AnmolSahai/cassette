@@ -12,7 +12,9 @@
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter cassette-benchmarks typecheck",
+    "bench:fake": "pnpm build && pnpm exec tsx benchmarks/src/run.ts --fake",
+    "bench:live": "pnpm build && pnpm exec tsx benchmarks/src/run.ts --live",
     "test": "vitest run",
     "demo": "pnpm build && tsx examples/notes-agent/demo.ts"
   },

@@ -1,0 +1,77 @@
+# Benchmarks
+
+Cassette was recorded and replayed against five real TypeScript agents and the official MCP reference servers. Strict replay is offline: the model and the MCP server are not contacted. Hybrid replay serves MCP from the cassette and calls Anthropic again, then compares the tool trajectory and the final assistant text.
+
+Live calls use `claude-haiku-4-5` with thinking disabled. Dollar figures use Anthropic's published list prices for that model: $1 / MTok input, $5 / MTok output, $0.10 / MTok cache read, $1.25 / MTok 5-minute cache write. `input_tokens` and `output_tokens` are taken from the cassette's `usage` objects. Cache tokens are added when the API reports them. Strict replay spends $0, so the dollars saved are the cost of the recorded run. Hybrid still pays for the live model calls; the saved amount is the recorded cost minus that second bill.
+
+Live numbers are produced by [`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml), which is the only place the Anthropic key is used. A local fake of the same five agents (scripted model, real MCP servers) is `pnpm bench:fake` and does not call Anthropic. That fake suite records, strict-replays, and hybrid-replays every scenario with the real MCP server stopped during replay.
+
+## Results
+
+Measured on `claude-haiku-4-5` in [benchmark run 48164137881](https://github.com/AnmolSahai/cassette/actions/runs/48164137881). The cassettes are `benchmarks/cassettes/` and the raw rows are `benchmarks/results/live.json`. Auth headers in those files are `[REDACTED]`. Strict replay was exact for all five agents: same answer, exit 0, MCP server not running. Hybrid was exact for four of five.
+
+| Scenario | Transport | Live | Strict replay | Speedup | Tools | Tokens in / out | Recorded cost | Saved on strict replay | Hybrid |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| filesystem-sdk | stdio | 3.0s | 1.1s | 2.7× | 2 | 1,861 / 105 | $0.002386 | $0.002386 | exact |
+| memory-ai | stdio | 3.9s | 1.0s | 4.0× | 2 | 3,157 / 200 | $0.004157 | $0.004157 | missed `search_nodes` |
+| everything-langchain | stdio | 3.5s | 1.8s | 2.0× | 2 | 1,692 / 119 | $0.002287 | $0.002287 | exact |
+| http-memory | streamable HTTP | 2.7s | 0.9s | 2.8× | 2 | 2,596 / 122 | $0.003206 | $0.003206 | exact |
+| sequential-sdk | stdio | 3.4s | 1.1s | 3.2× | 2 | 2,787 / 214 | $0.003857 | $0.003857 | exact |
+| **All five** | | | | | **10** | **12,093 / 760** | **$0.015893** | **$0.015893** | **4 / 5** |
+
+Wall clocks are the whole `cassette` process. The model and tool time inside the recording (`recordedUpstreamMs`) was 1.6s, 2.7s, 1.6s, 1.7s, and 2.2s. Replay still starts Node, tsx, and the MCP handshake, so the fastest replay was 0.9s rather than a few milliseconds. Strict replay spends $0, so the saved column is the recorded cost. Replaying every cassette once saves $0.015893.
+
+That run also paid for hybrid, which calls Anthropic again. Hybrid cost $0.014785. One case (filesystem) spent $0.000072 more on the second call than on the recording. The workflow total for record plus hybrid was **$0.030678**. No cache tokens were reported.
+
+`memory-ai` strict replay was exact. On this recording, hybrid called `create_entities` and then answered `FINAL Ada keeps cassettes` without `search_nodes`, so the cassette still had that call left. A second workflow run ([48166453311](https://github.com/AnmolSahai/cassette/actions/runs/48166453311)) was strict-exact for all five again, and `memory-ai` hybrid matched that time. Hybrid for that agent is 1/2. The workflow does not fail the job on a hybrid miss when strict replay passed. The table and the committed cassettes are from run 48164137881.
+
+## Scenarios
+
+| Id | Agent | MCP server | What it does |
+| --- | --- | --- | --- |
+| `filesystem-sdk` | `@anthropic-ai/sdk` and `@modelcontextprotocol/sdk` over stdio | `@modelcontextprotocol/server-filesystem` | Reads `hello.txt`, then `note.txt` |
+| `memory-ai` | Vercel AI SDK (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/mcp`) | `@modelcontextprotocol/server-memory` | Creates an entity, then searches for it |
+| `everything-langchain` | `@langchain/anthropic` and `@langchain/mcp-adapters` (legacy initialize) | `@modelcontextprotocol/server-everything` | `echo`, then `get-sum` |
+| `http-memory` | `@anthropic-ai/sdk` and `StreamableHTTPClientTransport` | memory server on streamable HTTP | Same graph writes as `memory-ai`, over SSE |
+| `sequential-sdk` | `@anthropic-ai/sdk` and the MCP SDK | `@modelcontextprotocol/server-sequential-thinking` | Two stateful thought steps |
+
+Tool arguments are relative (`hello.txt`, entity name `Ada`) so a cassette does not embed the machine's absolute path. Prompts ask for one exact final line, which is what hybrid compares.
+
+## Reproduce
+
+Node 22 or newer (the reference servers' `engines` field says 24; they run on 22). pnpm 10. No OpenAI key.
+
+```bash
+pnpm install
+pnpm build
+pnpm bench:fake
+```
+
+`pnpm bench:fake` records each agent against a local scripted Anthropic server and the real MCP server, then strict-replays with that server stopped, then hybrid-replays against the script. It writes `benchmarks/results/fake.json` and refuses to keep a cassette that still contains a secret.
+
+Live runs happen in GitHub Actions. The workflow triggers on `workflow_dispatch` and on pushes to `bench/**`. It fails immediately if the `ANTHROPIC_API_KEY` repository secret is missing, runs the fake suite, runs `packages/llm-proxy/src/live.test.ts` against Anthropic, runs `pnpm exec tsx benchmarks/src/run.ts --live`, scans the cassettes, and uploads `benchmarks/results/live.json` plus `benchmarks/cassettes/`. The key is never printed. Cassettes are redacted by Cassette and scanned again before upload.
+
+To replay a committed cassette offline:
+
+```bash
+export CASSETTE_BENCH_SCENARIO=filesystem-sdk
+export ANTHROPIC_API_KEY=sk-ant-replay-does-not-call-out
+export ANTHROPIC_MODEL=claude-haiku-4-5
+node packages/cli/dist/bin.js replay \
+  --cassette benchmarks/cassettes/filesystem-sdk.cassette.json \
+  -- node --import tsx benchmarks/src/agents/filesystem-sdk.ts
+```
+
+The dummy key is sent only as far as the local proxy. Strict replay does not forward it.
+
+## Gaps
+
+- Replay wall clock stays near a second because the agent process still starts. The vitest adapter, which does not spawn that process, is the path that finishes in tens of milliseconds.
+- Hybrid compares the LLM tool sequence and the MCP tool sequence separately. A model that returns two tool calls in one response, and a later run that alternates, still match. A skipped or reworded tool call does not. `memory-ai` hybrid skipped `search_nodes`.
+- The CLI records through `cassette-llm-proxy` and `cassette-mcp-proxy` into one shared cassette. Streamable HTTP POST responses that arrive as SSE are replayed from that file, including `mcp-session-id`. A long-lived GET stream still does not resume with `Last-Event-ID`; events are sent again from the cassette. These reference servers answer GET with 405, which the clients treat as "no side channel."
+- `claude-haiku-4-5` rejects a `temperature` field. LangChain's default sampling parameter has to be cleared or the request is a 400.
+- The five agents speak the 2025 `initialize` handshake (`protocolVersionDiscovery: false`, LangChain `mode: "legacy"`). The reference servers also serve 2026-07-28 `server/discover`. That request shape is not in this suite.
+- `@anthropic-ai/sdk` 1.18 has no `temperature` field on `messages.create`. These runs send `thinking: { type: "disabled" }` so Haiku does not spend the output budget on reasoning. Hybrid replay still needs the model to repeat the same tool arguments and the same final line. A wording change is a hybrid miss, not a Cassette mismatch.
+- Vercel AI SDK treats `ANTHROPIC_BASE_URL` as already including `/v1`, except for the literal host `https://api.anthropic.com`. Cassette sets the bare proxy origin, so the memory agent passes `${ANTHROPIC_BASE_URL}/v1` as `baseURL`. The official SDK and LangChain want the bare origin.
+- Overlapping calls are stored in completion order. Strict replay has to issue them in that order.
+- There is no OpenAI key here, so the live proxy tests skip OpenAI. The workflow runs the Anthropic cases.

@@ -49,28 +49,14 @@ export function recordedUpstreamMs(cassette: Cassette): number {
 }
 
 export function diffTrajectories(left: Trajectory, right: Trajectory): TrajectoryDiff {
-  const lines = ["tool trajectory"];
-  const count = Math.max(left.steps.length, right.steps.length);
-  let toolDiffs = 0;
-  if (count === 0) {
-    lines.push("  (no tool calls)");
-  }
-  for (let index = 0; index < count; index += 1) {
-    const before = left.steps[index];
-    const after = right.steps[index];
-    if (before !== undefined && after !== undefined && sameStep(before, after)) {
-      lines.push(`  ${index + 1} same  ${formatStep(before)}`);
-      continue;
-    }
-    toolDiffs += 1;
-    if (before !== undefined) {
-      lines.push(`  ${index + 1} - ${formatStep(before)}`);
-    }
-    if (after !== undefined) {
-      lines.push(`  ${index + 1} + ${formatStep(after)}`);
-    }
-  }
-  lines.push("");
+  // LLM and MCP frames share a file, so their seq order follows commit timing.
+  // A model that returns two tool calls at once commits both LLM steps before
+  // the tool calls, while a later run may alternate. Hybrid cares that each
+  // side picked the same calls, not how those two lists were interleaved.
+  const llm = diffStepList(stepsFrom(left, "llm"), stepsFrom(right, "llm"));
+  const mcp = diffStepList(stepsFrom(left, "mcp"), stepsFrom(right, "mcp"));
+  const toolDiffs = llm.diffs + mcp.diffs;
+  const lines = ["tool trajectory", "llm", ...llm.lines, "mcp", ...mcp.lines, ""];
   lines.push("final state");
   const sameFinalState = left.finalState === right.finalState;
   if (sameFinalState) {
@@ -269,6 +255,36 @@ function parseMaybeJson(value: unknown): unknown {
   } catch {
     return value;
   }
+}
+
+function stepsFrom(trajectory: Trajectory, source: ToolStep["source"]): ToolStep[] {
+  return trajectory.steps.filter((step) => step.source === source);
+}
+
+function diffStepList(left: readonly ToolStep[], right: readonly ToolStep[]): { diffs: number; lines: string[] } {
+  const lines: string[] = [];
+  const count = Math.max(left.length, right.length);
+  let diffs = 0;
+  if (count === 0) {
+    lines.push("  (no tool calls)");
+    return { diffs, lines };
+  }
+  for (let index = 0; index < count; index += 1) {
+    const before = left[index];
+    const after = right[index];
+    if (before !== undefined && after !== undefined && sameStep(before, after)) {
+      lines.push(`  ${index + 1} same  ${formatStep(before)}`);
+      continue;
+    }
+    diffs += 1;
+    if (before !== undefined) {
+      lines.push(`  ${index + 1} - ${formatStep(before)}`);
+    }
+    if (after !== undefined) {
+      lines.push(`  ${index + 1} + ${formatStep(after)}`);
+    }
+  }
+  return { diffs, lines };
 }
 
 function sameStep(left: ToolStep, right: ToolStep): boolean {

@@ -1,0 +1,1637 @@
+{
+  "version": 1,
+  "name": "memory-ai",
+  "meta": {
+    "anthropicUpstream": "https://api.anthropic.com",
+    "description": "Vercel AI SDK, knowledge-graph memory over stdio",
+    "generator": "cassette-cli@0.0.0",
+    "mcpSessionId": "mcp-1",
+    "mcpTransport": "stdio",
+    "openaiUpstream": "https://api.openai.com"
+  },
+  "interactions": [
+    {
+      "seq": 0,
+      "id": "0",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "mcp-1",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+          "capabilities": {},
+          "clientInfo": {
+            "name": "cassette-bench-memory-ai",
+            "version": "0.0.0"
+          },
+          "protocolVersion": "2025-11-25"
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "capabilities": {
+            "resources": {
+              "listChanged": true,
+              "subscribe": true
+            },
+            "tools": {
+              "listChanged": true
+            }
+          },
+          "protocolVersion": "2025-11-25",
+          "serverInfo": {
+            "name": "memory-server",
+            "version": "2.2.3"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 796,
+        "durationMs": 27
+      },
+      "match": {
+        "inputHash": "sha256:718e131e204610e5381c23d63b9f2bc897494e505bcdae1a401f199345b66c23",
+        "chainHash": "sha256:07acbf9dc476235e71bcc80f286b71725fd853f3706681482ab96377b0b7886d",
+        "occurrence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 1,
+      "id": "1",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "mcp-1",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+      },
+      "timing": {
+        "offsetMs": 868,
+        "durationMs": 0
+      },
+      "match": {
+        "inputHash": "sha256:d80c4d4bc978b2d15e608fe62ec75dc60678fd613b9d6ef35deb1222e3f2f239",
+        "chainHash": "sha256:633049e7623905bf211b7bc7c762cdb25007979ce9ecb0f199794317a592675b",
+        "occurrence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 2,
+      "id": "2",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "mcp-1",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list"
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "tools": [
+            {
+              "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": false
+              },
+              "description": "Create multiple new entities in the knowledge graph. An entity whose name already exists, or repeats an earlier entity in the same call, is skipped and its observations are not added; the result lists the skipped names in `skipped`. Use add_observations to add observations to an existing entity.",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "entities": {
+                    "description": "The entities to create, each with a name unique in the graph",
+                    "items": {
+                      "properties": {
+                        "entityType": {
+                          "description": "The type of the entity",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "The name of the entity",
+                          "type": "string"
+                        },
+                        "observations": {
+                          "description": "An array of observation contents associated with the entity",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entities"
+                ],
+                "type": "object"
+              },
+              "name": "create_entities",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "entities": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "entityType": {
+                          "description": "The type of the entity",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "The name of the entity",
+                          "type": "string"
+                        },
+                        "observations": {
+                          "description": "An array of observation contents associated with the entity",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "skipped": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entities"
+                ],
+                "type": "object"
+              },
+              "title": "Create Entities"
+            },
+            {
+              "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": false
+              },
+              "description": "Create multiple new relations between entities in the knowledge graph. Relations should be in active voice. A relation already in the graph, or that repeats an earlier relation in the same call, is skipped; the result lists the skipped relations in `skipped`.",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "relations": {
+                    "description": "The relations to create. Both ends must name existing entities; a relation already in the graph is not added again",
+                    "items": {
+                      "properties": {
+                        "from": {
+                          "description": "The name of the entity where the relation starts",
+                          "type": "string"
+                        },
+                        "relationType": {
+                          "description": "The type of the relation",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The name of the entity where the relation ends",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "relations"
+                ],
+                "type": "object"
+              },
+              "name": "create_relations",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "relations": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "The name of the entity where the relation starts",
+                          "type": "string"
+                        },
+                        "relationType": {
+                          "description": "The type of the relation",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The name of the entity where the relation ends",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "skipped": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "The name of the entity where the relation starts",
+                          "type": "string"
+                        },
+                        "relationType": {
+                          "description": "The type of the relation",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The name of the entity where the relation ends",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "relations"
+                ],
+                "type": "object"
+              },
+              "title": "Create Relations"
+            },
+            {
+              "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": false
+              },
+              "description": "Add new observations to existing entities in the knowledge graph",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "observations": {
+                    "description": "The observations to add, grouped by entity. Each entity must already exist; an observation it already has is not added again",
+                    "items": {
+                      "properties": {
+                        "contents": {
+                          "description": "An array of observation contents to add",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "entityName": {
+                          "description": "The name of the entity to add the observations to",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "entityName",
+                        "contents"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "observations"
+                ],
+                "type": "object"
+              },
+              "name": "add_observations",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "results": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "addedObservations": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "entityName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "entityName",
+                        "addedObservations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "results"
+                ],
+                "type": "object"
+              },
+              "title": "Add Observations"
+            },
+            {
+              "annotations": {
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": false
+              },
+              "description": "Delete whole entities from the knowledge graph, together with every relation that points to or from them and all their observations. Use it only to remove an entity entirely; to remove a link between two entities and keep both, use delete_relations, and to remove facts from an entity, use delete_observations. Cannot be undone.",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "entityNames": {
+                    "description": "An array of entity names to delete",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entityNames"
+                ],
+                "type": "object"
+              },
+              "name": "delete_entities",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "success": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "success",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "title": "Delete Entities"
+            },
+            {
+              "annotations": {
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": false
+              },
+              "description": "Delete specific observations from entities in the knowledge graph",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "deletions": {
+                    "description": "The observations to delete, grouped by entity, each matched by its exact text",
+                    "items": {
+                      "properties": {
+                        "entityName": {
+                          "description": "The name of the entity containing the observations",
+                          "type": "string"
+                        },
+                        "observations": {
+                          "description": "An array of observations to delete",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "entityName",
+                        "observations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "deletions"
+                ],
+                "type": "object"
+              },
+              "name": "delete_observations",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "success": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "success",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "title": "Delete Observations"
+            },
+            {
+              "annotations": {
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": false
+              },
+              "description": "Delete specific relations (from, to, relationType) from the knowledge graph and keep the entities they connect. Each relation must match an existing one exactly on all three fields; if unsure, call open_nodes (or search_nodes) first to read the stored relationType. Use it to remove a link between two entities; to remove an entity itself, use delete_entities. Cannot be undone.",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "relations": {
+                    "description": "An array of relations to delete",
+                    "items": {
+                      "properties": {
+                        "from": {
+                          "description": "The name of the entity where the relation starts",
+                          "type": "string"
+                        },
+                        "relationType": {
+                          "description": "The type of the relation",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The name of the entity where the relation ends",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "relations"
+                ],
+                "type": "object"
+              },
+              "name": "delete_relations",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "success": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "success",
+                  "message"
+                ],
+                "type": "object"
+              },
+              "title": "Delete Relations"
+            },
+            {
+              "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": true
+              },
+              "description": "Read the entire knowledge graph: every entity with its observations, and every relation. The result grows with the graph, so use this only when you need everything; prefer search_nodes to find entities by keyword and open_nodes to read entities whose names you know.",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "entityTypes": {
+                    "description": "Return only entities whose entityType is one of these (exact match), and only the relations that touch one of them. Omit to return every entity.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "name": "read_graph",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "entities": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "entityType": {
+                          "description": "The type of the entity",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "The name of the entity",
+                          "type": "string"
+                        },
+                        "observationCount": {
+                          "description": "How many observations the entity holds in total; present only when observationLimit was given",
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "observations": {
+                          "description": "An array of observation contents associated with the entity",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "relations": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "The name of the entity where the relation starts",
+                          "type": "string"
+                        },
+                        "relationType": {
+                          "description": "The type of the relation",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The name of the entity where the relation ends",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entities",
+                  "relations"
+                ],
+                "type": "object"
+              },
+              "title": "Read Graph"
+            },
+            {
+              "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": true
+              },
+              "description": "Search the knowledge graph for entities whose name, type or observations contain the query (case-insensitive). Use this when you have a keyword, a topic or part of a name but not the exact entity names. Prefer open_nodes when you already know the exact names, and use read_graph only when you need the whole graph. Returns the matching entities and every relation that touches one of them.",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "limit": {
+                    "description": "Return at most this many matching entities (the first matches, in stored order), with the relations that touch them. Omit to return every match.",
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "query": {
+                    "description": "The search query to match against entity names, types, and observation content",
+                    "maxLength": 2048,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              },
+              "name": "search_nodes",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "entities": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "entityType": {
+                          "description": "The type of the entity",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "The name of the entity",
+                          "type": "string"
+                        },
+                        "observationCount": {
+                          "description": "How many observations the entity holds in total; present only when observationLimit was given",
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "observations": {
+                          "description": "An array of observation contents associated with the entity",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "relations": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "The name of the entity where the relation starts",
+                          "type": "string"
+                        },
+                        "relationType": {
+                          "description": "The type of the relation",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The name of the entity where the relation ends",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entities",
+                  "relations"
+                ],
+                "type": "object"
+              },
+              "title": "Search Nodes"
+            },
+            {
+              "annotations": {
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false,
+                "readOnlyHint": true
+              },
+              "description": "Retrieve specific entities by their exact names, with every relation that touches one of them. Use this when you already know the names (from the conversation, or from an earlier search_nodes or read_graph result); it is the cheapest way to read entities you can name. Prefer search_nodes when you only have a keyword or part of a name. Names that do not exist are skipped.",
+              "inputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "names": {
+                    "description": "An array of entity names to retrieve",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "names"
+                ],
+                "type": "object"
+              },
+              "name": "open_nodes",
+              "outputSchema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "entities": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "entityType": {
+                          "description": "The type of the entity",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "The name of the entity",
+                          "type": "string"
+                        },
+                        "observationCount": {
+                          "description": "How many observations the entity holds in total; present only when observationLimit was given",
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "observations": {
+                          "description": "An array of observation contents associated with the entity",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "relations": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "The name of the entity where the relation starts",
+                          "type": "string"
+                        },
+                        "relationType": {
+                          "description": "The type of the relation",
+                          "type": "string"
+                        },
+                        "to": {
+                          "description": "The name of the entity where the relation ends",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "relationType"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entities",
+                  "relations"
+                ],
+                "type": "object"
+              },
+              "title": "Open Nodes"
+            }
+          ]
+        }
+      },
+      "timing": {
+        "offsetMs": 870,
+        "durationMs": 17
+      },
+      "match": {
+        "inputHash": "sha256:aab056624e7f8730060e1609741db5d4d9b495310df91b1b527391dc7c8f32b8",
+        "chainHash": "sha256:1ad6bbafad60b11323b57eb663ad8600406aa83e4fcb588975f59030a45f2494",
+        "occurrence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 3,
+      "id": "3",
+      "kind": "llm",
+      "provider": "anthropic",
+      "session": {
+        "id": "llm:anthropic"
+      },
+      "request": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "headers": {
+          "accept": "*/*",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "anthropic-beta": "structured-outputs-2025-11-13",
+          "anthropic-version": "2023-06-01",
+          "connection": "keep-alive",
+          "content-length": "1399",
+          "content-type": "application/json",
+          "host": "127.0.0.1:33595",
+          "sec-fetch-mode": "cors",
+          "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22",
+          "x-api-key": "[REDACTED]"
+        },
+        "body": {
+          "max_tokens": 256,
+          "messages": [
+            {
+              "content": [
+                {
+                  "text": "Call create_entities with one entity named \"Ada\", entityType \"person\", and observations [\"keeps cassettes\"].\nThen call search_nodes with query \"Ada\".\nDo not call any other tool.\nAfter both tool results, reply with exactly this line and nothing else:\nFINAL Ada keeps cassettes",
+                  "type": "text"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "model": "claude-haiku-4-5",
+          "tool_choice": {
+            "type": "auto"
+          },
+          "tools": [
+            {
+              "description": "Create multiple new entities in the knowledge graph. An entity whose name already exists, or repeats an earlier entity in the same call, is skipped and its observations are not added; the result lists the skipped names in `skipped`. Use add_observations to add observations to an existing entity.",
+              "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "entities": {
+                    "description": "The entities to create, each with a name unique in the graph",
+                    "items": {
+                      "properties": {
+                        "entityType": {
+                          "description": "The type of the entity",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "The name of the entity",
+                          "type": "string"
+                        },
+                        "observations": {
+                          "description": "An array of observation contents associated with the entity",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "entityType",
+                        "observations"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "entities"
+                ],
+                "type": "object"
+              },
+              "name": "create_entities"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "accept-encoding": "gzip, identity",
+          "anthropic-organization-id": "3235e282-f80e-4b60-a545-995cfac533aa",
+          "anthropic-ratelimit-input-tokens-limit": "10000000",
+          "anthropic-ratelimit-input-tokens-remaining": "10000000",
+          "anthropic-ratelimit-input-tokens-reset": "2026-12-08T21:22:14Z",
+          "anthropic-ratelimit-output-tokens-limit": "2000000",
+          "anthropic-ratelimit-output-tokens-remaining": "2000000",
+          "anthropic-ratelimit-output-tokens-reset": "2026-12-08T21:22:15Z",
+          "anthropic-ratelimit-requests-limit": "20000",
+          "anthropic-ratelimit-requests-remaining": "19999",
+          "anthropic-ratelimit-requests-reset": "2026-12-08T21:22:13Z",
+          "anthropic-ratelimit-tokens-limit": "12000000",
+          "anthropic-ratelimit-tokens-remaining": "12000000",
+          "anthropic-ratelimit-tokens-reset": "2026-12-08T21:22:14Z",
+          "anthropic-workspace-id": "wrkspc_0114KgRhqccLC3CDxe8q8vRR",
+          "cf-cache-status": "DYNAMIC",
+          "cf-ray": "a66ed3038b049181-MSP",
+          "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+          "content-type": "application/json",
+          "date": "Tue, 08 Dec 2026 21:22:15 GMT",
+          "request-id": "req_011ChpxfWP37bD7vRJsnpEe5",
+          "server": "cloudflare",
+          "server-timing": "x-originResponse;dur=1348",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "traceresponse": "00-f78eab96c955a9880dfea2ddf0f8b43c-7a9fec5bbf2c52f0-01",
+          "vary": "Accept-Encoding",
+          "x-robots-tag": "none"
+        },
+        "body": {
+          "container": null,
+          "content": [
+            {
+              "text": "I'll make the first call to create_entities, but I need to let you know that I don't have access to a \"search_nodes\" tool. I only have access to the \"create_entities\" function. Let me create the entity first:",
+              "type": "text"
+            },
+            {
+              "caller": {
+                "type": "direct"
+              },
+              "id": "toolu_016tzccKnns5gKZRwEPAhEdg",
+              "input": {
+                "entities": [
+                  {
+                    "entityType": "person",
+                    "name": "Ada",
+                    "observations": [
+                      "keeps cassettes"
+                    ]
+                  }
+                ]
+              },
+              "name": "create_entities",
+              "type": "tool_use"
+            }
+          ],
+          "diagnostics": null,
+          "id": "msg_011ChpxfWXDvUM2ep55SJtcq",
+          "model": "claude-haiku-4-5-20251001",
+          "role": "assistant",
+          "stop_details": null,
+          "stop_reason": "tool_use",
+          "stop_sequence": null,
+          "type": "message",
+          "usage": {
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "inference_geo": "not_available",
+            "input_tokens": 823,
+            "output_tokens": 130,
+            "service_tier": "standard",
+            "speed": "standard"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 966,
+        "durationMs": 1436
+      },
+      "match": {
+        "inputHash": "sha256:89b21f9f87bcd58ed152224bea176582dcdbbd4521dfef7fb38fd5d3ed54887e",
+        "chainHash": "sha256:85a07d63e3b58d7bff923da41c7001f66c0efca7efc2880f35b46f25083ab4a9",
+        "occurrence": 0
+      },
+      "redactions": [
+        {
+          "path": "request.headers.x-api-key",
+          "redactor": "sensitive-headers"
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "id": "4",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "mcp-1",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "arguments": {
+            "entities": [
+              {
+                "entityType": "person",
+                "name": "Ada",
+                "observations": [
+                  "keeps cassettes"
+                ]
+              }
+            ]
+          },
+          "name": "create_entities"
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "text": "[\n  {\n    \"name\": \"Ada\",\n    \"entityType\": \"person\",\n    \"observations\": [\n      \"keeps cassettes\"\n    ]\n  }\n]",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "entityType": "person",
+                "name": "Ada",
+                "observations": [
+                  "keeps cassettes"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 2507,
+        "durationMs": 8
+      },
+      "match": {
+        "inputHash": "sha256:68a94cf09aac20a711727f1329ce0f8c8b18feab52d69d03f0110da3cc1e467a",
+        "chainHash": "sha256:5f347380f9f30d9b1e431f2a5e2f436db08e8f4a3667a075a2d25759eba2be84",
+        "occurrence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 5,
+      "id": "5",
+      "kind": "llm",
+      "provider": "anthropic",
+      "session": {
+        "id": "llm:anthropic"
+      },
+      "request": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "headers": {
+          "accept": "*/*",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "anthropic-beta": "structured-outputs-2025-11-13",
+          "anthropic-version": "2023-06-01",
+          "connection": "keep-alive",
+          "content-length": "2538",
+          "content-type": "application/json",
+          "host": "127.0.0.1:33595",
+          "sec-fetch-mode": "cors",
+          "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22",
+          "x-api-key": "[REDACTED]"
+        },
+        "body": {
+          "max_tokens": 256,
+          "messages": [
+            {
+              "content": [
+                {
+                  "text": "Call create_entities with one entity named \"Ada\", entityType \"person\", and observations [\"keeps cassettes\"].\nThen call search_nodes with query \"Ada\".\nDo not call any other tool.\nAfter both tool results, reply with exactly this line and nothing else:\nFINAL Ada keeps cassettes",
+                  "type": "text"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "content": [
+                {
+                  "text": "I'll make the first call to create_entities, but I need to let you know that I don't have access to a \"search_nodes\" tool. I only have access to the \"create_entities\" function. Let me create the entity first:",
+                  "type": "text"
+                },
+                {
+                  "caller": {
+                    "type": "direct"
+                  },
+                  "id": "toolu_016tzccKnns5gKZRwEPAhEdg",
+                  "input": {
+                    "entities": [
+                      {
+                        "entityType": "person",
+                        "name": "Ada",
+                        "observations": [
+                          "keeps cassettes"
+                        ]
+                      }
+                    ]
+                  },
+                  "name": "create_entities",
+                  "type": "tool_use"
+                }
+              ],
+              "role": "assistant"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "[\n  {\n    \"name\": \"Ada\",\n    \"entityType\": \"person\",\n    \"observations\": [\n      \"keeps cassettes\"\n    ]\n  }\n]",
+                      "type": "text"
+                    }
+                  ],
+                  "tool_use_id": "toolu_016tzccKnns5gKZRwEPAhEdg",
+                  "type": "tool_result"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "model": "claude-haiku-4-5",
+          "tool_choice": {
+            "type": "auto"
+          },
+          "tools": [
+            {
+              "description": "Search the knowledge graph for entities whose name, type or observations contain the query (case-insensitive). Use this when you have a keyword, a topic or part of a name but not the exact entity names. Prefer open_nodes when you already know the exact names, and use read_graph only when you need the whole graph. Returns the matching entities and every relation that touches one of them.",
+              "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {
+                    "description": "Return at most this many matching entities (the first matches, in stored order), with the relations that touch them. Omit to return every match.",
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "query": {
+                    "description": "The search query to match against entity names, types, and observation content",
+                    "maxLength": 2048,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              },
+              "name": "search_nodes"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "accept-encoding": "gzip, identity",
+          "anthropic-organization-id": "3235e282-f80e-4b60-a545-995cfac533aa",
+          "anthropic-ratelimit-input-tokens-limit": "10000000",
+          "anthropic-ratelimit-input-tokens-remaining": "9999000",
+          "anthropic-ratelimit-input-tokens-reset": "2026-12-08T21:22:15Z",
+          "anthropic-ratelimit-output-tokens-limit": "2000000",
+          "anthropic-ratelimit-output-tokens-remaining": "2000000",
+          "anthropic-ratelimit-output-tokens-reset": "2026-12-08T21:22:15Z",
+          "anthropic-ratelimit-requests-limit": "20000",
+          "anthropic-ratelimit-requests-remaining": "19999",
+          "anthropic-ratelimit-requests-reset": "2026-12-08T21:22:15Z",
+          "anthropic-ratelimit-tokens-limit": "12000000",
+          "anthropic-ratelimit-tokens-remaining": "11999000",
+          "anthropic-ratelimit-tokens-reset": "2026-12-08T21:22:15Z",
+          "anthropic-workspace-id": "wrkspc_0114KgRhqccLC3CDxe8q8vRR",
+          "cf-cache-status": "DYNAMIC",
+          "cf-ray": "a66ed30d1b249181-MSP",
+          "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+          "content-type": "application/json",
+          "date": "Tue, 08 Dec 2026 21:22:15 GMT",
+          "request-id": "req_011ChpxfcuwYYSmwxGbNbAxh",
+          "server": "cloudflare",
+          "server-timing": "x-originResponse;dur=734",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "traceresponse": "00-44491cbdcd0acc4003714c255faef0e2-4a780644e4c1306a-01",
+          "vary": "Accept-Encoding",
+          "x-robots-tag": "none"
+        },
+        "body": {
+          "container": null,
+          "content": [
+            {
+              "text": "Now I'll search for Ada:",
+              "type": "text"
+            },
+            {
+              "caller": {
+                "type": "direct"
+              },
+              "id": "toolu_01FYK6twUbkgxgZ72dqLuAXg",
+              "input": {
+                "query": "Ada"
+              },
+              "name": "search_nodes",
+              "type": "tool_use"
+            }
+          ],
+          "diagnostics": null,
+          "id": "msg_011Chpxfd4sau9EsvLoAdqDd",
+          "model": "claude-haiku-4-5-20251001",
+          "role": "assistant",
+          "stop_details": null,
+          "stop_reason": "tool_use",
+          "stop_sequence": null,
+          "type": "message",
+          "usage": {
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "inference_geo": "not_available",
+            "input_tokens": 1103,
+            "output_tokens": 61,
+            "service_tier": "standard",
+            "speed": "standard"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 2528,
+        "durationMs": 781
+      },
+      "match": {
+        "inputHash": "sha256:954e611299de00652b8bd3519f549d45e8307152de654c621d3f48ffa66fd8f3",
+        "chainHash": "sha256:c10c16a88c4257b043cabf3e7cbdec2001dd009948de5fb3232a41669fd1e09a",
+        "occurrence": 0
+      },
+      "redactions": [
+        {
+          "path": "request.headers.x-api-key",
+          "redactor": "sensitive-headers"
+        }
+      ]
+    },
+    {
+      "seq": 6,
+      "id": "6",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "mcp-1",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "arguments": {
+            "query": "Ada"
+          },
+          "name": "search_nodes"
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Ada\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"keeps cassettes\"\n      ]\n    }\n  ],\n  \"relations\": []\n}",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "entities": [
+              {
+                "entityType": "person",
+                "name": "Ada",
+                "observations": [
+                  "keeps cassettes"
+                ]
+              }
+            ],
+            "relations": []
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 3314,
+        "durationMs": 4
+      },
+      "match": {
+        "inputHash": "sha256:6ec73ac45f63de61c551c8550798ad0da8e18ad27e0ca43f2d110b56563f195e",
+        "chainHash": "sha256:ad44408f495adf71410e35411b89ceef93d088d177ad7ca26ff2fe0d8854a17b",
+        "occurrence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 7,
+      "id": "7",
+      "kind": "llm",
+      "provider": "anthropic",
+      "session": {
+        "id": "llm:anthropic"
+      },
+      "request": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "headers": {
+          "accept": "*/*",
+          "accept-encoding": "gzip, deflate",
+          "accept-language": "*",
+          "anthropic-beta": "structured-outputs-2025-11-13",
+          "anthropic-version": "2023-06-01",
+          "connection": "keep-alive",
+          "content-length": "3078",
+          "content-type": "application/json",
+          "host": "127.0.0.1:33595",
+          "sec-fetch-mode": "cors",
+          "user-agent": "ai/7.1.1 ai-sdk-provider-utils/5.0.88 node.js/22",
+          "x-api-key": "[REDACTED]"
+        },
+        "body": {
+          "max_tokens": 256,
+          "messages": [
+            {
+              "content": [
+                {
+                  "text": "Call create_entities with one entity named \"Ada\", entityType \"person\", and observations [\"keeps cassettes\"].\nThen call search_nodes with query \"Ada\".\nDo not call any other tool.\nAfter both tool results, reply with exactly this line and nothing else:\nFINAL Ada keeps cassettes",
+                  "type": "text"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "content": [
+                {
+                  "text": "I'll make the first call to create_entities, but I need to let you know that I don't have access to a \"search_nodes\" tool. I only have access to the \"create_entities\" function. Let me create the entity first:",
+                  "type": "text"
+                },
+                {
+                  "caller": {
+                    "type": "direct"
+                  },
+                  "id": "toolu_016tzccKnns5gKZRwEPAhEdg",
+                  "input": {
+                    "entities": [
+                      {
+                        "entityType": "person",
+                        "name": "Ada",
+                        "observations": [
+                          "keeps cassettes"
+                        ]
+                      }
+                    ]
+                  },
+                  "name": "create_entities",
+                  "type": "tool_use"
+                }
+              ],
+              "role": "assistant"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "[\n  {\n    \"name\": \"Ada\",\n    \"entityType\": \"person\",\n    \"observations\": [\n      \"keeps cassettes\"\n    ]\n  }\n]",
+                      "type": "text"
+                    }
+                  ],
+                  "tool_use_id": "toolu_016tzccKnns5gKZRwEPAhEdg",
+                  "type": "tool_result"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "content": [
+                {
+                  "text": "Now I'll search for Ada:",
+                  "type": "text"
+                },
+                {
+                  "caller": {
+                    "type": "direct"
+                  },
+                  "id": "toolu_01FYK6twUbkgxgZ72dqLuAXg",
+                  "input": {
+                    "query": "Ada"
+                  },
+                  "name": "search_nodes",
+                  "type": "tool_use"
+                }
+              ],
+              "role": "assistant"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Ada\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"keeps cassettes\"\n      ]\n    }\n  ],\n  \"relations\": []\n}",
+                      "type": "text"
+                    }
+                  ],
+                  "tool_use_id": "toolu_01FYK6twUbkgxgZ72dqLuAXg",
+                  "type": "tool_result"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "model": "claude-haiku-4-5",
+          "tool_choice": {
+            "type": "auto"
+          },
+          "tools": [
+            {
+              "description": "Search the knowledge graph for entities whose name, type or observations contain the query (case-insensitive). Use this when you have a keyword, a topic or part of a name but not the exact entity names. Prefer open_nodes when you already know the exact names, and use read_graph only when you need the whole graph. Returns the matching entities and every relation that touches one of them.",
+              "input_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {
+                    "description": "Return at most this many matching entities (the first matches, in stored order), with the relations that touch them. Omit to return every match.",
+                    "maximum": 9007199254740991,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "observationLimit": {
+                    "description": "Return at most this many observations per entity (the first ones, in the order they were added) and add each entity's total as observationCount. Use 0 for names, types and counts only: a cheap overview of a large graph, after which open_nodes reads the entities you need in full. Omit to return every observation.",
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "query": {
+                    "description": "The search query to match against entity names, types, and observation content",
+                    "maxLength": 2048,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              },
+              "name": "search_nodes"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "accept-encoding": "gzip, identity",
+          "anthropic-organization-id": "3235e282-f80e-4b60-a545-995cfac533aa",
+          "anthropic-ratelimit-input-tokens-limit": "10000000",
+          "anthropic-ratelimit-input-tokens-remaining": "9999000",
+          "anthropic-ratelimit-input-tokens-reset": "2026-12-08T21:22:16Z",
+          "anthropic-ratelimit-output-tokens-limit": "2000000",
+          "anthropic-ratelimit-output-tokens-remaining": "2000000",
+          "anthropic-ratelimit-output-tokens-reset": "2026-12-08T21:22:16Z",
+          "anthropic-ratelimit-requests-limit": "20000",
+          "anthropic-ratelimit-requests-remaining": "19999",
+          "anthropic-ratelimit-requests-reset": "2026-12-08T21:22:16Z",
+          "anthropic-ratelimit-tokens-limit": "12000000",
+          "anthropic-ratelimit-tokens-remaining": "11999000",
+          "anthropic-ratelimit-tokens-reset": "2026-12-08T21:22:16Z",
+          "anthropic-workspace-id": "wrkspc_0114KgRhqccLC3CDxe8q8vRR",
+          "cf-cache-status": "DYNAMIC",
+          "cf-ray": "a66ed3121d789181-MSP",
+          "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+          "content-type": "application/json",
+          "date": "Tue, 08 Dec 2026 21:22:16 GMT",
+          "request-id": "req_011ChpxfgLa1hUR9XNrSWHjk",
+          "server": "cloudflare",
+          "server-timing": "x-originResponse;dur=370",
+          "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+          "traceresponse": "00-1fa461b9ea8dd8749ff1c9cb5b37dcfa-fde7f338e61a3b38-01",
+          "vary": "Accept-Encoding",
+          "x-robots-tag": "none"
+        },
+        "body": {
+          "container": null,
+          "content": [
+            {
+              "text": "FINAL Ada keeps cassettes",
+              "type": "text"
+            }
+          ],
+          "diagnostics": null,
+          "id": "msg_011ChpxfgUkqEQbky3z6G7jz",
+          "model": "claude-haiku-4-5-20251001",
+          "role": "assistant",
+          "stop_details": null,
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "type": "message",
+          "usage": {
+            "cache_creation": {
+              "ephemeral_1h_input_tokens": 0,
+              "ephemeral_5m_input_tokens": 0
+            },
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "inference_geo": "not_available",
+            "input_tokens": 1231,
+            "output_tokens": 9,
+            "service_tier": "standard",
+            "speed": "standard"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 3330,
+        "durationMs": 419
+      },
+      "match": {
+        "inputHash": "sha256:45c3a2708345f1cee50cb2843f50cc319e967cd84dd7c392bde63188d78ec28c",
+        "chainHash": "sha256:098d8c90515d1ce93ec2d21692183708f2fdc8f437e5aa5614eeefa876925c24",
+        "occurrence": 0
+      },
+      "redactions": [
+        {
+          "path": "request.headers.x-api-key",
+          "redactor": "sensitive-headers"
+        }
+      ]
+    }
+  ]
+}

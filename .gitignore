@@ -5,3 +5,5 @@ coverage/
 .DS_Store
 .env
 .env.*
+benchmarks/fake-cassettes/
+benchmarks/results/fake.json
