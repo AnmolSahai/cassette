@@ -11,11 +11,15 @@ const aliases = {
   "cassette-vitest": path.join(root, "packages/vitest/src/index.ts"),
 };
 
-/** Resolve workspace packages to TypeScript source so a child Node process matches Vitest. */
+/**
+ * Resolve workspace packages to TypeScript source so a child Node process
+ * matches Vitest. Hand the file URL to the next hook so tsx compiles it.
+ * Short-circuiting skips that hook, and Node 20 then rejects the .ts URL.
+ */
 export async function resolve(specifier, context, nextResolve) {
   const target = aliases[specifier];
   if (target !== undefined) {
-    return { url: pathToFileURL(target).href, shortCircuit: true };
+    return nextResolve(pathToFileURL(target).href, context);
   }
   return nextResolve(specifier, context);
 }
