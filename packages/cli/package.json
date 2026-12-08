@@ -21,6 +21,8 @@
   "types": "./dist/index.d.ts",
   "files": ["dist"],
   "dependencies": {
-    "cassette-core": "workspace:*"
+    "cassette-core": "workspace:*",
+    "cassette-llm-proxy": "workspace:*",
+    "cassette-mcp-proxy": "workspace:*"
   }
 }
