@@ -6,6 +6,10 @@
     "rootDir": "src"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"],
-  "references": [{ "path": "../core/tsconfig.build.json" }]
+  "exclude": ["src/**/*.test.ts", "src/test-support.ts"],
+  "references": [
+    { "path": "../core/tsconfig.build.json" },
+    { "path": "../llm-proxy/tsconfig.build.json" },
+    { "path": "../mcp-proxy/tsconfig.build.json" }
+  ]
 }

@@ -1,0 +1,343 @@
+{
+  "version": 1,
+  "name": "read-notes",
+  "meta": {
+    "anthropicUpstream": "https://api.anthropic.com",
+    "description": "Notes agent reads notes.txt through an MCP tool.",
+    "generator": "cassette-cli@0.0.0",
+    "mcpSessionId": "mcp-1",
+    "mcpTransport": "streamable-http",
+    "mcpUpstream": "http://127.0.0.1:35649",
+    "openaiUpstream": "http://127.0.0.1:40979"
+  },
+  "interactions": [
+    {
+      "seq": 0,
+      "id": "0",
+      "kind": "mcp",
+      "transport": "streamable-http",
+      "session": {
+        "id": "mcp-1",
+        "protocolVersion": "2025-06-18"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "capabilities": {},
+          "clientInfo": {
+            "name": "notes-agent",
+            "version": "0.0.0"
+          },
+          "protocolVersion": "2025-06-18"
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "capabilities": {
+            "tools": {}
+          },
+          "protocolVersion": "2025-06-18",
+          "serverInfo": {
+            "name": "notes",
+            "version": "0.0.0"
+          }
+        }
+      },
+      "http": {
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:35649/mcp",
+          "headers": {
+            "accept": "application/json",
+            "accept-language": "*",
+            "content-type": "application/json",
+            "sec-fetch-mode": "cors",
+            "user-agent": "node"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 15,
+        "durationMs": 311
+      },
+      "match": {
+        "inputHash": "sha256:d007ab05a77dbefd2b6c6433faf348b93a69a8124ff39370deb7d63baf24a646",
+        "chainHash": "sha256:b7007e6129eb954133819f4ce413387ea9f526b011f3d4a9927f632dd9fd1381",
+        "occurrence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 1,
+      "id": "1",
+      "kind": "llm",
+      "provider": "openai",
+      "session": {
+        "id": "llm:openai"
+      },
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:40979/v1/chat/completions",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "*",
+          "authorization": "[REDACTED]",
+          "content-type": "application/json",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node"
+        },
+        "body": {
+          "messages": [
+            {
+              "content": "Read notes.txt and reply with exactly: notes.txt says <contents>",
+              "role": "user"
+            }
+          ],
+          "model": "gpt-4o-mini",
+          "temperature": 0,
+          "tools": [
+            {
+              "function": {
+                "description": "Read a UTF-8 text file",
+                "name": "read_file",
+                "parameters": {
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "choices": [
+            {
+              "finish_reason": "tool_calls",
+              "message": {
+                "content": null,
+                "role": "assistant",
+                "tool_calls": [
+                  {
+                    "function": {
+                      "arguments": "{\"path\":\"notes.txt\"}",
+                      "name": "read_file"
+                    },
+                    "id": "call_read_notes",
+                    "type": "function"
+                  }
+                ]
+              }
+            }
+          ],
+          "id": "chatcmpl-notes-1"
+        }
+      },
+      "timing": {
+        "offsetMs": 333,
+        "durationMs": 302
+      },
+      "match": {
+        "inputHash": "sha256:630777a5d7a8a772c5e1912e1afcd605f5a39e133d3f85aa7e4c7fd3861cfbe2",
+        "chainHash": "sha256:fa1611bdd9a331f9f17f6fbf6e478b26d0815a16203c1ff8869bc5646bcbf412",
+        "occurrence": 0
+      },
+      "redactions": [
+        {
+          "path": "request.headers.authorization",
+          "redactor": "sensitive-headers"
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "id": "2",
+      "kind": "mcp",
+      "transport": "streamable-http",
+      "session": {
+        "id": "mcp-1",
+        "protocolVersion": "2025-06-18"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+          "arguments": {
+            "path": "notes.txt"
+          },
+          "name": "read_file"
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "content": [
+            {
+              "text": "hello",
+              "type": "text"
+            }
+          ],
+          "isError": false
+        }
+      },
+      "http": {
+        "request": {
+          "method": "POST",
+          "url": "http://127.0.0.1:35649/mcp",
+          "headers": {
+            "accept": "application/json",
+            "accept-language": "*",
+            "content-type": "application/json",
+            "sec-fetch-mode": "cors",
+            "user-agent": "node"
+          }
+        },
+        "response": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 638,
+        "durationMs": 302
+      },
+      "match": {
+        "inputHash": "sha256:7648181078c547404bcac7a716da95fc02b809e4b3847dacbc6d4b3690f06126",
+        "chainHash": "sha256:2f3cd15a388768f2fa4c47c997518e9f03827559dc1c348b5fde7e4e573912f3",
+        "occurrence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 3,
+      "id": "3",
+      "kind": "llm",
+      "provider": "openai",
+      "session": {
+        "id": "llm:openai"
+      },
+      "request": {
+        "method": "POST",
+        "url": "http://127.0.0.1:40979/v1/chat/completions",
+        "headers": {
+          "accept": "*/*",
+          "accept-language": "*",
+          "authorization": "[REDACTED]",
+          "content-type": "application/json",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node"
+        },
+        "body": {
+          "messages": [
+            {
+              "content": "Read notes.txt and reply with exactly: notes.txt says <contents>",
+              "role": "user"
+            },
+            {
+              "content": null,
+              "role": "assistant",
+              "tool_calls": [
+                {
+                  "function": {
+                    "arguments": "{\"path\":\"notes.txt\"}",
+                    "name": "read_file"
+                  },
+                  "id": "call_read_notes",
+                  "type": "function"
+                }
+              ]
+            },
+            {
+              "content": "hello",
+              "role": "tool",
+              "tool_call_id": "call_read_notes"
+            }
+          ],
+          "model": "gpt-4o-mini",
+          "temperature": 0,
+          "tools": [
+            {
+              "function": {
+                "description": "Read a UTF-8 text file",
+                "name": "read_file",
+                "parameters": {
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "message": {
+                "content": "notes.txt says hello",
+                "role": "assistant"
+              }
+            }
+          ],
+          "id": "chatcmpl-notes-2"
+        }
+      },
+      "timing": {
+        "offsetMs": 943,
+        "durationMs": 303
+      },
+      "match": {
+        "inputHash": "sha256:b6b760f0f3530cf2c1f1d3bd56c413367002d2325b444c859df60b9f25bac950",
+        "chainHash": "sha256:3ba510ab589d9962dc4e1fc1b9e52bd45f8e57af3e99a889af5980ca9ebbc739",
+        "occurrence": 0
+      },
+      "redactions": [
+        {
+          "path": "request.headers.authorization",
+          "redactor": "sensitive-headers"
+        }
+      ]
+    }
+  ]
+}

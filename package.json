@@ -13,7 +13,8 @@
     "build": "tsc -b tsconfig.build.json",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "demo": "pnpm build && tsx examples/notes-agent/demo.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": ["esbuild"]
@@ -23,6 +24,7 @@
     "@types/node": "^22.19.1",
     "eslint": "^9.39.1",
     "typescript": "^5.9.3",
+    "tsx": "^4.20.6",
     "typescript-eslint": "^8.48.0",
     "vitest": "^3.2.4"
   }

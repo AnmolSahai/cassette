@@ -12,6 +12,6 @@
     },
     "types": ["node"]
   },
-  "include": ["packages/*/src/**/*.ts", "vitest.config.ts"],
+  "include": ["packages/*/src/**/*.ts", "examples/**/*.ts", "vitest.config.ts"],
   "exclude": ["**/dist/**"]
 }
