@@ -164,13 +164,25 @@ async function runProxyCommand(
       child.stderr?.on("data", (chunk: Buffer) => {
         stderrChunks.push(chunk);
       });
+      const killChild = (): void => {
+        child.kill("SIGTERM");
+      };
       status = await new Promise<number>((resolve, reject) => {
+        if (options.signal?.aborted) {
+          killChild();
+        } else {
+          options.signal?.addEventListener("abort", killChild, { once: true });
+        }
         child.once("error", (error) => {
           write = false;
           allowEmpty = false;
+          options.signal?.removeEventListener("abort", killChild);
           reject(error);
         });
-        child.once("exit", (code) => resolve(code ?? 1));
+        child.once("exit", (code) => {
+          options.signal?.removeEventListener("abort", killChild);
+          resolve(code ?? 1);
+        });
       });
       sink.write("stdout", Buffer.concat(stdoutChunks).toString("utf8"));
       sink.write("stderr", Buffer.concat(stderrChunks).toString("utf8"));

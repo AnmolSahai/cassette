@@ -98,6 +98,9 @@ The CLI package name is `cassette-cli` (the npm name `cassette` is taken). The b
 | `cassette-llm-proxy` | OpenAI and Anthropic HTTP proxy, including SSE assembly. |
 | `cassette-vitest` | `withCassette` and `createCassetteTest`. Records when the file is missing. |
 | `cassette-cli` | `cassette record`, `cassette replay`, `cassette diff`, `cassette inspect`. |
+| `cassette-mcp-server` | MCP server for coding agents: list, inspect, diff, run, and scaffold a Vitest regression. |
+
+Coding agents should pick Cassette up from the repo without a walkthrough. [docs/agents.md](docs/agents.md) is the human map. [evaluate.md](evaluate.md) and [llms.txt](llms.txt) are the short specs. [skills/cassette/SKILL.md](skills/cassette/SKILL.md) is the workflow an agent follows when a run breaks.
 
 Change the format in `cassette-core` and bump `CASSETTE_VERSION`. The other packages should call `recordInteraction`, `assertMatch`, and `assertIntegrity` instead of inventing a second schema.
 

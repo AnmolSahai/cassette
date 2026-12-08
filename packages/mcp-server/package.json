@@ -1,0 +1,29 @@
+{
+  "name": "cassette-mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP server that lets coding agents record, replay, inspect, and diff Cassette files",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "cassette-mcp-server": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "cassette-cli": "workspace:*",
+    "cassette-core": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}

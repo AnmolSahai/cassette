@@ -1,0 +1,37 @@
+# Cassette
+
+> Record an AI agent run (LLM HTTP and MCP JSON-RPC) into one .cassette.json file and replay it offline. Strict replay needs no API key. The Vitest integration is withCassette() and stays under ten lines with zero config.
+
+Cassette is a local Node 20 tool in this repo. Build with `pnpm install` and `pnpm build`. The CLI binary is `cassette` (`packages/cli/dist/bin.js`, npm name `cassette-cli`). The MCP server is `node packages/mcp-server/dist/bin.js` (npm name `cassette-mcp-server`).
+
+## Quickstart
+
+```ts
+import { expect, test } from "vitest";
+import { withCassette } from "cassette-vitest";
+import { runAgent } from "./agent.js";
+
+test("reads a file", async () => {
+  const { answer } = await withCassette("read-notes", () => runAgent());
+  expect(answer).toBe("notes.txt says hello");
+});
+```
+
+The cassette file is `cassettes/read-notes.cassette.json` next to the test. `runAgent` returns `{ answer }`.
+
+## Modes
+
+- record: live network, write the cassette. Needs upstreams or a real API key.
+- replay: strict and offline. Exit 1 with `CASSETTE DIVERGED` when a request or tool argument changes. No API key.
+- replay --hybrid: MCP from the cassette, LLM live. Exit 1 when the tool trajectory or the final state differs. Needs a model key.
+- diff: tool trajectory and final state of two cassettes.
+- inspect: sessions, tool steps, final state.
+
+## Docs
+
+- [Agents](docs/agents.md): how a coding agent discovers and uses Cassette, and what a human still has to do
+- [Skill](skills/cassette/SKILL.md): reproduce a broken step and commit a passing test
+- [Evaluate](evaluate.md): capabilities, install, quickstart, mode choice
+- [README](README.md): CLI and packages
+- [Format](docs/cassette-format.md): .cassette.json schema, matching, redaction
+- [MCP server](packages/mcp-server/README.md): tool list
