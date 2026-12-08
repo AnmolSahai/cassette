@@ -2,9 +2,11 @@
 
 One command turns a live MCP agent run into an offline replay. The cassette in this script is `benchmarks/cassettes/filesystem-sdk.cassette.json`: the official Anthropic SDK reads two files through `@modelcontextprotocol/server-filesystem`. The live recording called Claude Haiku 4.5. Replay does not.
 
+The live cassette is not in the tree until the benchmark workflow has an `ANTHROPIC_API_KEY` secret. After that run, read the filesystem row in [benchmarks.md](benchmarks.md) for the live seconds and the cost.
+
 Spoken, while the command runs:
 
-> This test called Claude, then the filesystem MCP server, twice. The recording took LIVE_SECONDS and cost about LIVE_DOLLARS. Replay is the same process, with the network turned off.
+> This test called Claude, then the filesystem MCP server, twice. The recording took the live time in the benchmarks table. Replay is the same process, with the network turned off.
 
 ```bash
 export CASSETTE_BENCH_SCENARIO=filesystem-sdk

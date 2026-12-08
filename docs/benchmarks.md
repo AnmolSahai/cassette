@@ -4,22 +4,25 @@ Cassette was recorded and replayed against five real TypeScript agents and the o
 
 Live calls use `claude-haiku-4-5` with thinking disabled. Dollar figures use Anthropic's published list prices for that model: $1 / MTok input, $5 / MTok output, $0.10 / MTok cache read, $1.25 / MTok 5-minute cache write. `input_tokens` and `output_tokens` are taken from the cassette's `usage` objects. Cache tokens are added when the API reports them. Strict replay spends $0, so the dollars saved are the cost of the recorded run. Hybrid still pays for the live model calls; the saved amount is the recorded cost minus that second bill.
 
-The numbers below are copied from `benchmarks/results/live.json`, produced by [`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml). That workflow is the only place the Anthropic key is used. A local fake of the same five agents (scripted model, real MCP servers) is `pnpm bench:fake` and does not call Anthropic.
+Live numbers are produced by [`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml), which is the only place the Anthropic key is used. A local fake of the same five agents (scripted model, real MCP servers) is `pnpm bench:fake` and does not call Anthropic. That fake suite records, strict-replays, and hybrid-replays every scenario with the real MCP server stopped during replay.
 
 ## Results
 
-Pending the first successful run of the benchmark workflow. After it finishes, this table is filled from the uploaded `live.json` artifact.
+The `ANTHROPIC_API_KEY` repository secret was not set when this branch's benchmark workflow ran (run `48144545110` failed in the "Require Anthropic API key" step, before any model call). There is no live token or dollar table yet. Re-run the workflow after adding the secret; it writes `benchmarks/results/live.json` and the cassettes, and fails closed if a cassette still contains a key.
 
-| Scenario | Transport | Live | Strict replay | Speedup | Tool calls | Input / output tokens | Recorded cost | Saved on strict replay | Hybrid exact |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| filesystem-sdk | stdio | | | | | | | | |
-| memory-ai | stdio | | | | | | | | |
-| everything-langchain | stdio | | | | | | | | |
-| http-memory | streamable HTTP | | | | | | | | |
-| sequential-sdk | stdio | | | | | | | | |
-| **Total** | | | | | | | | | |
+What the fake suite did prove, on Node 22, against the real reference servers:
 
-Wall clocks are the `cassette` process, including proxy startup and the agent. "Recorded upstream" time (the sum of interaction `durationMs`) is in the JSON next to each row's `recordedUpstreamMs`. Strict exact means the replay exited 0 and printed the same `BENCH` answer as the recording.
+| Scenario | Transport | Strict replay | Hybrid replay | Tool calls |
+| --- | --- | --- | --- | --- |
+| filesystem-sdk | stdio | exact | exact | 2 |
+| memory-ai | stdio | exact | exact | 2 |
+| everything-langchain | stdio | exact | exact | 2 |
+| http-memory | streamable HTTP | exact | exact | 2 |
+| sequential-sdk | stdio | exact | exact | 2 |
+
+Those runs use a scripted model, so the wall clock is process startup (about 0.6–1.2s) and is not a model-latency number. The live table, once the secret exists, is the one that compares Claude's latency to offline replay. Columns to fill from `live.json`: live wall ms, strict replay wall ms, tool calls, input/output tokens, estimated USD, USD saved by strict replay (the full recorded cost, because replay spends $0), and whether hybrid was exact.
+
+Wall clocks are the `cassette` process, including proxy startup and the agent. `recordedUpstreamMs` is the sum of interaction `durationMs`. Strict exact means the replay exited 0 and printed the same `BENCH` answer as the recording.
 
 ## Scenarios
 
