@@ -163,7 +163,7 @@ npx agent-cassette record --mcp-config examples/multi-mcp/mcp.json -- node --imp
 npx agent-cassette replay --mcp-config examples/multi-mcp/mcp.json -- node --import tsx examples/multi-mcp/agent.ts
 ```
 
-Paths on `--mcp-config` are relative to `--cwd`, which defaults to the directory you ran the command from. The servers themselves start in the directory that contains the config, so `launch.mjs` and `fixtures` in that file stay relative to `examples/multi-mcp`.
+Paths on `--mcp-config` are relative to `--cwd`, which defaults to the directory you ran the command from. The servers themselves start in the directory that contains the config, so `servers.mjs` and `fixtures` in that file stay relative to `examples/multi-mcp`.
 
 ## Fault injection: test how your agent fails
 

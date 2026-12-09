@@ -1,6 +1,18 @@
 # Three MCP servers, one agent
 
-`mcp.json` names filesystem, memory, and everything. Cassette starts one proxy per name. The agent keeps loading an mcp.json. It reads `CASSETTE_MCP_CONFIG` when Cassette sets it, and `./mcp.json` otherwise.
+`mcp.json` names filesystem, memory, and everything. The committed commands are small stdio stand-ins (`servers.mjs`) with the same tool names: `read_text_file`, `create_entities`, and `echo`. The official `@modelcontextprotocol/server-*` packages declare Node >= 24 and do not answer on this repo's Node 20 CI. Swap the args for those packages when you are on Node 24:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "./fixtures"] },
+    "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"] },
+    "everything": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything"] }
+  }
+}
+```
+
+Cassette starts one proxy per name. The agent keeps loading an mcp.json. It reads `CASSETTE_MCP_CONFIG` when Cassette sets it, and `./mcp.json` otherwise.
 
 ```bash
 pnpm install && pnpm build

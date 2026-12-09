@@ -40,14 +40,15 @@ export async function connectOfficial(name: string, server: McpServerConfig): Pr
     );
     return client;
   }
-  await client.connect(
-    new StdioClientTransport({
-      command: server.command,
-      ...(server.args !== undefined ? { args: server.args } : {}),
-      ...(server.env !== undefined ? { env: server.env } : {}),
-      stderr: "pipe",
-    }),
-  );
+  const transport = new StdioClientTransport({
+    command: server.command,
+    ...(server.args !== undefined ? { args: server.args } : {}),
+    ...(server.env !== undefined ? { env: server.env } : {}),
+    stderr: "pipe",
+  });
+  // A full stderr pipe blocks the server, and the client then waits until its timeout.
+  transport.stderr?.on("data", () => undefined);
+  await client.connect(transport);
   return client;
 }
 

@@ -96,15 +96,6 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
-      '@modelcontextprotocol/server-everything':
-        specifier: ^2.4.1
-        version: 2.4.1
-      '@modelcontextprotocol/server-filesystem':
-        specifier: ^2.4.2
-        version: 2.4.2
-      '@modelcontextprotocol/server-memory':
-        specifier: ^2.2.3
-        version: 2.2.3
 
   packages/cli:
     dependencies:
