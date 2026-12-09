@@ -10,4 +10,4 @@ npx agent-cassette replay -- node agent.js
 
 `cassette` and `agent-cassette` are the same binary. `npx agent-cassette --help` lists every flag.
 
-The child receives `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, and either `CASSETTE_MCP_URL` or `CASSETTE_MCP_STDIO_PORT`. Replay is strict unless `--hybrid` is set. Node 20 or newer. MIT licensed.
+The child receives `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, and either `CASSETTE_MCP_URL` or `CASSETTE_MCP_STDIO_PORT`. `--mcp-config mcp.json` starts one proxy per server and sets `CASSETTE_MCP_CONFIG` to the rewritten file. Replay is strict unless `--hybrid` is set. `--fault` is replay-only and can be repeated. Node 20 or newer. MIT licensed.

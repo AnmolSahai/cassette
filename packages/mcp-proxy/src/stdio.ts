@@ -5,6 +5,7 @@ import type { Readable, Writable } from "node:stream";
 import type { McpTransport } from "agent-cassette-core";
 
 import { McpProxyError } from "./errors.js";
+import { delay } from "./faults.js";
 import { createLineReader } from "./lines.js";
 import type { McpProxyHandle, McpProxyOptions } from "./options.js";
 import type { CassetteStore, StoreOptions } from "./store.js";
@@ -18,6 +19,7 @@ export async function startStdioProxy(options: McpProxyOptions, store: CassetteS
   let transportFailed = false;
   let shuttingDown = false;
   let stopPromise: Promise<void> | undefined;
+  let replayQueue: Promise<void> = Promise.resolve();
 
   if (!store.servesFromCassette) {
     if (options.command === undefined) {
@@ -84,26 +86,7 @@ export async function startStdioProxy(options: McpProxyOptions, store: CassetteS
     });
   } else {
     attachLines(input, (line) => {
-      const wire = parseWireText(line);
-      if (wire === undefined) {
-        writeLine(output, JSON.stringify(syntheticError(null, "Parse error")));
-        return;
-      }
-      try {
-        const outcome = store.replayClient({ wire });
-        for (const message of outcome.prelude) {
-          writeLine(output, message.json);
-        }
-        if (outcome.response !== undefined) {
-          writeLine(output, outcome.response.json);
-        }
-        for (const message of outcome.postlude) {
-          writeLine(output, message.json);
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        writeLine(output, JSON.stringify(divergenceError(requestId(wire), message)));
-      }
+      replayQueue = replayQueue.then(() => replayStdioLine(output, store, line));
     });
   }
 
@@ -114,9 +97,11 @@ export async function startStdioProxy(options: McpProxyOptions, store: CassetteS
     getCassette: () => store.getCassette(),
     getFailure: () => store.getFailure(),
     getConsumedSeqs: () => store.getConsumedSeqs(),
+    getFaults: () => store.getFaults(),
     stop: () => {
       stopPromise ??= (async () => {
         shuttingDown = true;
+        await replayQueue;
         if (child !== undefined) {
           await stopChild(child);
         }
@@ -144,7 +129,44 @@ export function storeOptions(options: McpProxyOptions, transport: McpTransport):
     ...(options.onFailure !== undefined ? { onFailure: options.onFailure } : {}),
     ...(options.sink !== undefined ? { sink: options.sink } : {}),
     ...(options.observeSink !== undefined ? { observeSink: options.observeSink } : {}),
+    ...(options.faults !== undefined ? { faults: options.faults } : {}),
+    ...(options.serverName !== undefined ? { serverName: options.serverName } : {}),
+    ...(options.recovery !== undefined ? { recovery: options.recovery } : {}),
   };
+}
+
+async function replayStdioLine(
+  output: Writable,
+  store: CassetteStore,
+  line: string,
+): Promise<void> {
+  const wire = parseWireText(line);
+  if (wire === undefined) {
+    writeLine(output, JSON.stringify(syntheticError(null, "Parse error")));
+    return;
+  }
+  try {
+    const outcome = store.replayClient({ wire });
+    if (outcome.delayMs !== undefined) {
+      await delay(outcome.delayMs);
+    }
+    if (outcome.drop === true) {
+      output.end();
+      return;
+    }
+    for (const message of outcome.prelude) {
+      writeLine(output, message.json);
+    }
+    if (outcome.response !== undefined) {
+      writeLine(output, outcome.response.json);
+    }
+    for (const message of outcome.postlude) {
+      writeLine(output, message.json);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    writeLine(output, JSON.stringify(divergenceError(requestId(wire), message)));
+  }
 }
 
 function attachLines(stream: Readable, onLine: (line: string) => void): void {

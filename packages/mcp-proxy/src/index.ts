@@ -8,6 +8,7 @@ import { CassetteStore } from "./store.js";
 export { McpProxyError } from "./errors.js";
 export { MCP_PROXY_PATH } from "./options.js";
 export type { McpProxyHandle, McpProxyListen, McpProxyOptions } from "./options.js";
+export type { FaultRecovery, ToolFault, ToolFaultEvent } from "./faults.js";
 
 /**
  * Start a transparent MCP record/replay proxy.

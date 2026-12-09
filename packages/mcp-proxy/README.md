@@ -86,6 +86,10 @@ Call `assertIntegrity` happens inside startup via `readCassette` before any repl
 | `sessionId` | Pin one cassette session id. |
 | `sink` | Shared `CassetteSink`. When set, this proxy does not read or write `cassettePath`. |
 | `observeSink` | Replay-only sink for the calls that were served. Hybrid replay uses it for the live transcript. |
+| `faults` | Replay-only tool faults (`error`, `timeout`, `ratelimit`, `latency`). A mutating fault opens the recovery path so a later unmatched call does not fail the replay. |
+| `serverName` | Scopes `server` on a fault. With `--mcp-config` this is also the cassette session id. |
+| `recovery` | Shared latch with the LLM proxy. The first mutating fault opens it. |
+| `upstreamHeaders` | Merged into record-mode upstream requests. Client headers win. Replay ignores them. |
 
 ## Known gaps
 
@@ -95,5 +99,5 @@ Call `assertIntegrity` happens inside startup via `readCassette` before any repl
 - SSE `id` / `Last-Event-ID` resume is not replayed. Events are sent again from the cassette.
 - The legacy HTTP+SSE transport (separate SSE and POST endpoints) is not implemented.
 - Server stderr is not recorded.
-- Overlapping calls are stored in completion order. Strict replay matches the request hash, so the calls can arrive in any order. Identical calls still replay in recorded order.
+- Strict replay matches the request hash, so calls can arrive in any order. Identical calls still replay in recorded order.
 - `@modelcontextprotocol/server-everything@2.4.1` was checked by hand over STDIO: `initialize`, `tools/list`, and `tools/call` echo replay with strict matching. Nested key order follows the cassette, so the replay bytes are not the server's original JSON text.

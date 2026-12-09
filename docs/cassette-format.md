@@ -200,6 +200,8 @@ Server-to-client MCP frames are not candidates for a client-to-server match, and
 
 Session ids in the match request are cassette ids. The live `Mcp-Session-Id` from a new process will not equal `mcp-1`. The proxy maps a live connection onto the recorded session and passes that id into `assertMatch`.
 
+`--mcp-config` pins each server's session id to the name in `mcpServers`. Filesystem, memory, and everything are three chains in one file. A fault (`--fault`, Vitest `faults`, or `run_cassette`'s `fault`) is not stored. Replay still matches the request, then substitutes the response. The cassette bytes do not change.
+
 `verifyIntegrity` recomputes `inputHash`, `chainHash`, and `occurrence`. `serializeCassette` and `readCassette` run it. `readCassette(path, { verify: false })` and `parseCassette` check schema only. Replay should refuse a cassette that fails integrity. Editing a tool argument without updating `match` fails the check. Editing only the response does not, because the response is not part of the input hash.
 
 ## Redaction

@@ -60,7 +60,7 @@ The `--` is required. It splits Cassette's flags from the agent command. Replay 
 
 Hybrid comparison is exact unless you loosen it. `--match tools` compares the tool-name sequence and ignores arguments. `--ignore-args read_file.path,write_file` drops those fields, or every argument of a tool. `--unordered-reads` treats a run of consecutive read-only calls as a set. A tool is read-only when `tools/list` recorded `readOnlyHint: true`, or when you pass `--read-only read_file,stat_file`. The same flags work on `cassette diff`. `--no-color` prints the diff as plain text. A terminal gets color.
 
-The child receives `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` pointed at the LLM proxy, and either `CASSETTE_MCP_URL` (Streamable HTTP, the default) or `CASSETTE_MCP_STDIO_PORT` (STDIO). On record, the OpenAI upstream defaults to `OPENAI_BASE_URL`, then `https://api.openai.com`. Streamable HTTP MCP needs `--mcp-upstream` while recording. STDIO recording is `--mcp-transport stdio --mcp-command <bin>`, with repeatable `--mcp-arg`. Strict replay reads upstreams from the file and does not connect to them. A mismatch prints `CASSETTE DIVERGED` and exits 1. Hybrid exits 1 when the tool trajectory or the final state differs.
+The child receives `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` pointed at the LLM proxy, and either `CASSETTE_MCP_URL` (Streamable HTTP, the default) or `CASSETTE_MCP_STDIO_PORT` (STDIO). An agent that already loads an `mcp.json` can take `--mcp-config` instead. Cassette starts one proxy per server, records each into its own session, and sets `CASSETTE_MCP_CONFIG` to a rewritten file that points every server at its proxy. On record, the OpenAI upstream defaults to `OPENAI_BASE_URL`, then `https://api.openai.com`. Streamable HTTP MCP needs `--mcp-upstream` while recording. STDIO recording is `--mcp-transport stdio --mcp-command <bin>`, with repeatable `--mcp-arg`. Strict replay reads upstreams from the file and does not connect to them. A mismatch prints `CASSETTE DIVERGED` and exits 1. Hybrid exits 1 when the tool trajectory or the final state differs.
 
 `npx agent-cassette inspect agent.cassette.json` prints the sessions, the tool steps, and the final state.
 
@@ -137,6 +137,71 @@ flowchart LR
 | `replay-hybrid` | Serve MCP from the file. Call the LLM live. Compare the tool trajectory and the final state. |
 
 LLM and MCP traffic can be split on hybrid replay because each provider and each MCP session has its own hash chain. JSON-RPC ids are not part of the match. Loopback LLM URLs are stored as `https://api.openai.com` or `https://api.anthropic.com`, so a later replay still matches after the listen port changes. New files are version 1.1. Version 1 files still load. See [docs/cassette-format.md](docs/cassette-format.md).
+
+## Several MCP servers
+
+Real agents talk to more than one MCP server. `--mcp-config` reads a Claude Code or Cursor `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "./notes"] },
+    "memory": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"] },
+    "everything": { "url": "http://127.0.0.1:3000/mcp" }
+  }
+}
+```
+
+`stdio` servers (`command`) and streamable HTTP servers (`url`) can sit in the same file. Cassette starts one proxy per name, and each name is the cassette session id, so the calls stay in one `.cassette.json` without sharing a hash chain. It writes a rewritten config, `.cassette/mcp.json` unless you pass `--mcp-config-out`, and exports `CASSETTE_MCP_CONFIG` with that path.
+
+Stdio entries in the rewritten file run the cassette stdio bridge with `--server <name>` (`node …/bridge.mjs --server filesystem`). `cassette mcp-bridge --server <name>` is the same bridge. HTTP entries are the proxy URL. The agent loads that file the same way it loaded the original, and passes each entry's `env` through so the bridge can see its port. Replay does not start any of the upstream servers. `--mcp-command` and `--mcp-upstream` still work for a single server.
+
+[`examples/multi-mcp`](examples/multi-mcp/README.md) connects filesystem, memory, and everything from one agent. The official MCP SDK, the Vercel AI SDK, and LangChain each load the same rewritten file. The example shows the three loaders.
+
+```bash
+npx agent-cassette record --mcp-config examples/multi-mcp/mcp.json -- node --import tsx examples/multi-mcp/agent.ts
+npx agent-cassette replay --mcp-config examples/multi-mcp/mcp.json -- node --import tsx examples/multi-mcp/agent.ts
+```
+
+Paths on `--mcp-config` are relative to `--cwd`, which defaults to the directory you ran the command from. The servers themselves start in the directory that contains the config, so `servers.mjs` and `fixtures` in that file stay relative to `examples/multi-mcp`.
+
+## Fault injection: test how your agent fails
+
+Strict replay answers with the recorded bytes. That tells you the happy path still matches. It does not tell you what the agent does when `write_file` is denied, when a tool times out, or when the model returns 529. `--fault` changes one replayed response and leaves the cassette file alone.
+
+```bash
+npx agent-cassette replay \
+  --mcp-config mcp.json \
+  --fault tool:write_file=error:EACCES \
+  --fault server:filesystem:tool:read_text_file@1=latency:200 \
+  --fault llm=error:529|overloaded \
+  -- node --import tsx examples/multi-mcp/recover.ts
+```
+
+| Spec | What the agent sees |
+| --- | --- |
+| `tool:<name>=error:<message>` | MCP tool result `{ isError: true, content: [{ type: "text", text: "<message>" }] }`, the shape a server returns for a failed tool |
+| `tool:<name>=error:<code>` | JSON-RPC error with that integer code, for example `-32602` |
+| `tool:<name>=timeout:<ms>` | Wait, then drop the response |
+| `tool:<name>=ratelimit` | HTTP 429 on streamable HTTP, and a JSON-RPC error whose `data.httpStatus` is 429 |
+| `tool:<name>=latency:<ms>` | The recorded result, after the delay |
+| `llm=error:529\|overloaded` | HTTP 529 and an `overloaded_error` body |
+| `llm=ratelimit` | HTTP 429 and a `rate_limit_error` body |
+
+`@<n>` limits the fault to the nth call of that tool, or the nth LLM call. `server:<name>:` limits it to one session. Repeat `--fault` for several specs. `withCassette` takes the same strings as `faults`. `run_cassette` takes them as `fault`.
+
+The replay summary lists every fault that fired:
+
+```text
+FAULTS
+  tool write_file call 1: error EACCES
+  tool write_file call 2: error EACCES
+Strict replay did not fail on the recovery path after these faults.
+```
+
+A faulted tool makes the agent take a different path. Strict replay matches the call from the pool first, then applies the fault. Later calls that no longer match are still answered, instead of exiting 1. That is what lets a test assert that the agent retried or recovered. A fault run is usually paired with hybrid mode, so a live model can choose the recovery, or with an assertion on the agent's behavior. Hybrid still prints the trajectory diff. With a fault injected, that diff is informational and does not by itself fail the run. Latency does not open that recovery path: the recorded bytes still have to match.
+
+[`examples/multi-mcp/recover.ts`](examples/multi-mcp/recover.ts) calls `write_file`, and on `EACCES` tries a fallback path once. The test records a successful write, replays with `--fault tool:write_file=error:EACCES`, and expects `recovered: write_file denied (EACCES)` while the write server stays stopped.
 
 ## Benchmarks
 
@@ -220,6 +285,8 @@ It is not a DLP system. Prompts, tool arguments, and model output are stored as 
 - Hybrid calls the model again. It can miss. On the benchmark run linked above it matched 4 of 5. `--match tools`, `--ignore-args`, and `--unordered-reads` loosen that comparison. Strict replay stays exact.
 - A long-lived Streamable HTTP GET is not resumed with `Last-Event-ID`. Events are sent again from the file.
 - The npm packages are 0.1.0 and are not published yet. `npx agent-cassette` resolves after the Release workflow runs.
+- `--fault` does not rewrite the cassette. LLM faults apply to the base-URL proxy. `--llm-preload` does not inject them.
+- `--mcp-config` replay does not start the upstream servers. The agent has to load `CASSETTE_MCP_CONFIG` and spawn the stdio command that file names, passing that entry's `env` through. The official MCP SDK does that when you pass `env`.
 
 </details>
 

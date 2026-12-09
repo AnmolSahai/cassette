@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { McpProxyError } from "./errors.js";
+import { delay } from "./faults.js";
 import { corsHeaders, forwardRequestHeaders, headersFromFetch, headersFromRaw, serveHeaders } from "./headers.js";
 import { MCP_PROXY_PATH, type McpProxyHandle, type McpProxyOptions } from "./options.js";
 import { createSseParser, formatSseMessage } from "./sse.js";
@@ -25,6 +26,7 @@ export async function startHttpProxy(options: McpProxyOptions, store: CassetteSt
       upstream,
       listeners,
       requestTimeoutMs: options.requestTimeoutMs,
+      upstreamHeaders: options.upstreamHeaders,
     }).catch((error) => {
       const message = error instanceof Error ? error.message : String(error);
       if (!res.headersSent) {
@@ -63,6 +65,7 @@ export async function startHttpProxy(options: McpProxyOptions, store: CassetteSt
     getCassette: () => store.getCassette(),
     getFailure: () => store.getFailure(),
     getConsumedSeqs: () => store.getConsumedSeqs(),
+    getFaults: () => store.getFaults(),
     stop: () => {
       stopPromise ??= (async () => {
         for (const socket of sockets) {
@@ -94,6 +97,7 @@ interface HttpContext {
   upstream: URL | undefined;
   listeners: Map<string, Set<ServerResponse>>;
   requestTimeoutMs: number | undefined;
+  upstreamHeaders: Record<string, string> | undefined;
 }
 
 async function handleRequest(req: IncomingMessage, res: ServerResponse, ctx: HttpContext): Promise<void> {
@@ -132,13 +136,18 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse, ctx: Htt
     return;
   }
   if (ctx.store.servesFromCassette) {
-    serveReplay(res, ctx, wire, httpRequest);
+    await serveReplay(res, ctx, wire, httpRequest);
     return;
   }
   await serveRecord(res, ctx, wire, httpRequest, body);
 }
 
-function serveReplay(res: ServerResponse, ctx: HttpContext, wire: WireMessage, httpRequest: LiveHttpRequest): void {
+async function serveReplay(
+  res: ServerResponse,
+  ctx: HttpContext,
+  wire: WireMessage,
+  httpRequest: LiveHttpRequest,
+): Promise<void> {
   let outcome: ReplayOutcome;
   try {
     outcome = ctx.store.replayClient({ wire, http: httpRequest });
@@ -146,6 +155,13 @@ function serveReplay(res: ServerResponse, ctx: HttpContext, wire: WireMessage, h
     const message = error instanceof Error ? error.message : String(error);
     const id = wire.type === "request" ? wire.message.id : wire.type === "response" ? wire.message.id : null;
     writeJson(res, 409, divergenceError(id, message));
+    return;
+  }
+  if (outcome.delayMs !== undefined) {
+    await delay(outcome.delayMs);
+  }
+  if (outcome.drop === true) {
+    res.destroy();
     return;
   }
   writeReplay(res, outcome);
@@ -192,7 +208,7 @@ async function serveRecord(
   try {
     const upstreamResponse = await fetch(targetUrl(upstream, httpRequest.url), {
       method: "POST",
-      headers: forwardRequestHeaders(httpRequest.headers),
+      headers: upstreamHeaders(ctx, httpRequest.headers),
       body,
       redirect: "manual",
       signal: controller.signal,
@@ -304,7 +320,7 @@ async function handleGet(
   try {
     const upstreamResponse = await fetch(targetUrl(upstream, httpRequest.url), {
       method: "GET",
-      headers: forwardRequestHeaders(httpRequest.headers),
+      headers: upstreamHeaders(ctx, httpRequest.headers),
       redirect: "manual",
       signal: controller.signal,
     });
@@ -348,7 +364,7 @@ async function handleDelete(
   }
   const upstreamResponse = await fetch(targetUrl(ctx.upstream, httpRequest.url), {
     method: "DELETE",
-    headers: forwardRequestHeaders(httpRequest.headers),
+    headers: upstreamHeaders(ctx, httpRequest.headers),
     redirect: "manual",
   });
   const responseHeaders = headersFromFetch(upstreamResponse.headers);
@@ -426,6 +442,10 @@ async function readBody(req: IncomingMessage): Promise<string> {
     chunks.push(buffer);
   }
   return Buffer.concat(chunks).toString("utf8");
+}
+
+function upstreamHeaders(ctx: HttpContext, client: Record<string, string>): Record<string, string> {
+  return forwardRequestHeaders({ ...ctx.upstreamHeaders, ...client });
 }
 
 function targetUrl(upstream: URL, clientUrl: string): string {

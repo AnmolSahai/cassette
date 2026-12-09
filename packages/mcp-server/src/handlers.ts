@@ -86,6 +86,8 @@ export interface RunCassetteInput {
   mcpTransport?: "stdio" | "streamable-http";
   mcpCommand?: string;
   mcpArgs?: readonly string[];
+  mcpConfig?: string;
+  fault?: readonly string[];
   description?: string;
   timeoutMs?: number;
 }
@@ -174,6 +176,9 @@ export async function diffCassetteFiles(leftInput: string, rightInput: string): 
 }
 
 export async function runCassette(input: RunCassetteInput): Promise<RunCassetteResult> {
+  if ((input.fault?.length ?? 0) > 0 && input.mode === "record") {
+    throw new Error("fault is only valid for replay and hybrid.");
+  }
   if (input.command.length === 0 || input.command.some((part) => part.length === 0)) {
     throw new Error("command must be a non-empty argv array. The first entry is the executable.");
   }
@@ -246,6 +251,12 @@ function runArgv(input: RunCassetteInput, cassettePath: string, cwd: string): st
   for (const arg of input.mcpArgs ?? []) {
     args.push("--mcp-arg", arg);
   }
+  if (input.mcpConfig !== undefined) {
+    args.push("--mcp-config", input.mcpConfig);
+  }
+  for (const spec of input.fault ?? []) {
+    args.push("--fault", spec);
+  }
   if (input.description !== undefined) {
     args.push("--description", input.description);
   }
@@ -287,9 +298,9 @@ function summaryOf(status: RunStatus, mode: RunMode, stderr: string, trajectory:
         return `recorded ${count} tool step${count === 1 ? "" : "s"}`;
       }
       if (mode === "hybrid") {
-        return "same tool trajectory and final state";
+        return faultNote(stderr) ?? "same tool trajectory and final state";
       }
-      return "replay matched";
+      return faultNote(stderr) ?? "replay matched";
     case "diverged":
       return firstUsefulLine(stderr) ?? "diverged";
     case "failed":
@@ -297,6 +308,23 @@ function summaryOf(status: RunStatus, mode: RunMode, stderr: string, trajectory:
     default:
       return assertNever(status);
   }
+}
+
+function faultNote(stderr: string): string | undefined {
+  const line = stderr
+    .split("\n")
+    .map((item) => item.trim())
+    .find(
+      (item) =>
+        /^tool \S+ call \d+:/.test(item) ||
+        / tool \S+ call \d+:/.test(item) ||
+        /^llm call \d+:/.test(item) ||
+        item.startsWith("no fault matched"),
+    );
+  if (line === undefined) {
+    return undefined;
+  }
+  return `faults injected; ${line}`;
 }
 
 function firstUsefulLine(stderr: string): string | undefined {
