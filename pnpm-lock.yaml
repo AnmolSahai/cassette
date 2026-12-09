@@ -100,6 +100,36 @@ importers:
         specifier: ^1.32.2
         version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
 
+  examples/realistic-suite:
+    dependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^1.18.0
+        version: 1.18.0(zod@4.6.7)
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.2
+        version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@4.6.7)
+      '@modelcontextprotocol/server-everything':
+        specifier: ^2.4.1
+        version: 2.4.1
+      '@modelcontextprotocol/server-filesystem':
+        specifier: ^2.4.2
+        version: 2.4.2
+      '@modelcontextprotocol/server-memory':
+        specifier: ^2.2.3
+        version: 2.2.3
+      agent-cassette:
+        specifier: workspace:*
+        version: link:../../packages/cli
+      agent-cassette-core:
+        specifier: workspace:*
+        version: link:../../packages/core
+      agent-cassette-vitest:
+        specifier: workspace:*
+        version: link:../../packages/vitest
+      openai:
+        specifier: 7.71.0
+        version: 7.71.0(undici@6.22.0)(zod@4.6.7)
+
   packages/cli:
     dependencies:
       agent-cassette-core:
@@ -3107,7 +3137,6 @@ snapshots:
     optionalDependencies:
       undici: 6.22.0
       zod: 4.6.7
-    optional: true
 
   optionator@0.9.4:
     dependencies:

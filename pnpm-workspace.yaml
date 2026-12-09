@@ -2,3 +2,4 @@ packages:
   - "packages/*"
   - "benchmarks"
   - "examples/multi-mcp"
+  - "examples/realistic-suite"

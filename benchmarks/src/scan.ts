@@ -4,7 +4,12 @@ import { pathToFileURL } from "node:url";
 
 import { findSecrets } from "./secrets.js";
 
-const roots = ["benchmarks/cassettes", "benchmarks/results"];
+const roots = [
+  "benchmarks/cassettes",
+  "benchmarks/results",
+  "examples/realistic-suite/cassettes",
+  "examples/realistic-suite/results",
+];
 
 async function filesIn(dir: string): Promise<string[]> {
   let names: string[];

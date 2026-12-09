@@ -1,0 +1,143 @@
+{
+  "version": 1.1,
+  "name": "write-recover",
+  "meta": {
+    "anthropicUpstream": "https://api.anthropic.com",
+    "description": "Recorded by agent-cassette",
+    "generator": "agent-cassette@0.1.0",
+    "mcpSessionId": "mcp-1",
+    "mcpTransport": "streamable-http",
+    "openaiUpstream": "https://api.openai.com"
+  },
+  "interactions": [
+    {
+      "seq": 0,
+      "id": "0",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "filesystem",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+          "capabilities": {},
+          "clientInfo": {
+            "name": "cassette-realistic-filesystem",
+            "version": "0.0.0"
+          },
+          "protocolVersion": "2025-11-25"
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "capabilities": {
+            "resources": {
+              "listChanged": true
+            },
+            "tools": {
+              "listChanged": true
+            }
+          },
+          "protocolVersion": "2025-11-25",
+          "serverInfo": {
+            "name": "secure-filesystem-server",
+            "version": "2.4.2"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 383,
+        "durationMs": 14
+      },
+      "match": {
+        "inputHash": "sha256:e6492c9069a51cade8ae5d4ebe1ffc3487b367307affcc5b6f58c5b0b00a9b64",
+        "chainHash": "sha256:3d4315d29470feb53e7ca390fd4cf26cf7261caadc96448fe5cd849409138123",
+        "occurrence": 0,
+        "sequence": 0
+      },
+      "redactions": []
+    },
+    {
+      "seq": 1,
+      "id": "1",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "filesystem",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+      },
+      "timing": {
+        "offsetMs": 404,
+        "durationMs": 0
+      },
+      "match": {
+        "inputHash": "sha256:758f5d484a83ccba11706794a9e4680285a38aeac4a7fd99958fe3bff2147b72",
+        "chainHash": "sha256:465f5df5bea2ad9dcd13563109580faada8200211b49b4392ca32389b8199f43",
+        "occurrence": 0,
+        "sequence": 1
+      },
+      "redactions": []
+    },
+    {
+      "seq": 2,
+      "id": "2",
+      "kind": "mcp",
+      "transport": "stdio",
+      "session": {
+        "id": "filesystem",
+        "protocolVersion": "2025-11-25"
+      },
+      "direction": "client-to-server",
+      "message": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "arguments": {
+            "content": "hello\n",
+            "path": "out/note.txt"
+          },
+          "name": "write_file"
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [
+            {
+              "text": "Successfully wrote to out/note.txt",
+              "type": "text"
+            }
+          ],
+          "structuredContent": {
+            "content": "Successfully wrote to out/note.txt"
+          }
+        }
+      },
+      "timing": {
+        "offsetMs": 404,
+        "durationMs": 8
+      },
+      "match": {
+        "inputHash": "sha256:d5aeb26def710d25c6936ac29d641dd889b6a06b7bbb0743570a7013fac14e08",
+        "chainHash": "sha256:5631ccc48d94b4af9d4f2cd62a6370f0447b8bc3cc4a4636c14d2cc90c2ac0e2",
+        "occurrence": 0,
+        "sequence": 2
+      },
+      "redactions": []
+    }
+  ]
+}

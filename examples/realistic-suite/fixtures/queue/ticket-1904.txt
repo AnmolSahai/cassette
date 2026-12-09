@@ -1,0 +1,4 @@
+Ticket: 1904
+Account: Northwind
+Symptom: Status page shows the login service as down.
+Priority: 1/3

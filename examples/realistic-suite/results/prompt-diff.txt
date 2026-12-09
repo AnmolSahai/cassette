@@ -1,0 +1,62 @@
+/home/runner/work/cassette/cassette/examples/realistic-suite/cassettes/priority-sum.cassette.json
+/home/runner/work/cassette/cassette/examples/realistic-suite/cassettes/priority-sum-revised.cassette.json
+
+tool trajectory
+llm
+  1 - llm read_text_file {"path":"queue/ticket-1842.txt"}
+    path
+      - "queue/ticket-1842.txt"
+      + "queue/ticket-1901.txt"
+  1 + llm read_text_file {"path":"queue/ticket-1901.txt"}
+  2 - llm get-sum {"a":2,"b":5}
+    a
+      - 2
+      + 4
+    b
+      - 5
+      + 1
+  2 + llm get-sum {"a":4,"b":1}
+  3 - llm write_file {"content":"7\n","path":"out/priority-1842.txt"}
+    content
+      - "7\n"
+      + "5\n"
+    path
+      - "out/priority-1842.txt"
+      + "out/priority-1901.txt"
+  3 + llm write_file {"content":"5\n","path":"out/priority-1901.txt"}
+  4 same  llm search_nodes {"query":"priority"}
+mcp
+  1 - mcp get-sum {"a":2,"b":5}
+    a
+      - 2
+      + 4
+    b
+      - 5
+      + 1
+  1 + mcp get-sum {"a":4,"b":1}
+  2 same  mcp search_nodes {"query":"priority"}
+  3 - mcp read_text_file {"path":"queue/ticket-1842.txt"}
+    path
+      - "queue/ticket-1842.txt"
+      + "queue/ticket-1901.txt"
+  3 + mcp read_text_file {"path":"queue/ticket-1901.txt"}
+  4 - mcp write_file {"content":"7\n","path":"out/priority-1842.txt"}
+    content
+      - "7\n"
+      + "5\n"
+    path
+      - "out/priority-1842.txt"
+      + "out/priority-1901.txt"
+  4 + mcp write_file {"content":"5\n","path":"out/priority-1901.txt"}
+
+final state
+  - FINAL 7
+  + FINAL 5
+
+tokens
+  input  1695 -> 1698  (+3)
+  output 99 -> 99  (0)
+cost
+  $0.000314 -> $0.000314  ($0.000000)
+
+different: 6 tool steps, final state

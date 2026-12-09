@@ -8,3 +8,7 @@ coverage/
 benchmarks/fake-cassettes/
 benchmarks/results/fake.json
 .cassette/
+examples/realistic-suite/.mcp-live.json
+examples/realistic-suite/.memory/
+examples/realistic-suite/fixtures/out/*
+!examples/realistic-suite/fixtures/out/.gitkeep
