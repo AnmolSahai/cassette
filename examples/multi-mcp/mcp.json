@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "node",
+      "args": ["launch.mjs", "filesystem", "fixtures"]
+    },
+    "memory": {
+      "command": "node",
+      "args": ["launch.mjs", "memory"]
+    },
+    "everything": {
+      "command": "node",
+      "args": ["launch.mjs", "everything"]
+    }
+  }
+}

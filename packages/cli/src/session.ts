@@ -12,14 +12,17 @@ import {
   type McpTransport,
   type RedactionRule,
 } from "agent-cassette-core";
+import type { FaultRecovery, ToolFault } from "agent-cassette-mcp-proxy";
 
 import { proxyEnv } from "./env.js";
+import { formatFaultReport, parseFaultSpecs } from "./faults.js";
 import { stripOrigin } from "./http.js";
+import { writeRewrittenMcpConfig, type McpServerConfig } from "./mcp-config.js";
 import { cassetteNameFromPath } from "./paths.js";
 import { CassetteStore, cassetteForRecord, type Divergence } from "./store.js";
 import type { HybridReplayOptions } from "./trajectory.js";
 import { isPlainObject } from "./util.js";
-import { llmPreloadPath, startWiredProxies, type ProxyHandle } from "./wiring.js";
+import { llmPreloadPath, startWiredProxies, type NamedMcpProxy, type ProxyHandle } from "./wiring.js";
 
 const DEFAULT_OPENAI = "https://api.openai.com";
 const DEFAULT_ANTHROPIC = "https://api.anthropic.com";
@@ -44,6 +47,14 @@ export interface SessionOptions {
   llmPreload?: boolean;
   /** Applied when `mode` is `replay-hybrid`. Exact matching is the default. */
   hybrid?: HybridReplayOptions;
+  /** Named servers from an mcp.json. Each one gets its own proxy and cassette session. */
+  mcpServers?: readonly McpServerConfig[];
+  /** Directory the config was loaded from. Stdio servers spawn here. */
+  mcpConfigDirectory?: string;
+  /** Where to write the rewritten config that points at the proxies. */
+  mcpConfigOut?: string;
+  /** Raw `--fault` specs. Ignored while recording. */
+  faultSpecs?: readonly string[];
 }
 
 export interface SessionResult {
@@ -62,6 +73,8 @@ export interface CassetteSession {
   preloadPath?: string;
   mcpUrl?: string;
   mcpStdioPort?: number;
+  /** Rewritten mcp.json, when `--mcp-config` was set. */
+  mcpConfigPath?: string;
   env: Record<string, string>;
   onDivergence(callback: () => void): void;
   close(childStatus?: number, options?: { write?: boolean; allowEmpty?: boolean }): Promise<SessionResult>;
@@ -125,6 +138,8 @@ export async function openSession(options: SessionOptions): Promise<CassetteSess
   const fail = (error: Error): void => {
     store.diverge(error.message);
   };
+  const recovery = createRecovery();
+  const parsedFaults = options.mode === "record" ? { tools: [], llm: [] } : parseFaultSpecs(options.faultSpecs ?? []);
   const proxies = await startWiredProxies({
     ...(preload
       ? {}
@@ -139,29 +154,55 @@ export async function openSession(options: SessionOptions): Promise<CassetteSess
             name: cassette.name,
             ...(cassette.meta !== undefined ? { meta: cassette.meta } : {}),
             onFailure: fail,
+            ...(parsedFaults.llm.length > 0 ? { faults: parsedFaults.llm } : {}),
+            recovery,
           },
         }),
-    mcp: {
-      cassettePath: options.cassettePath,
-      mode,
-      transport: mcpTransport,
-      ...(options.mcpCommand !== undefined ? { command: options.mcpCommand } : {}),
-      ...(options.mcpArgs !== undefined ? { args: options.mcpArgs } : {}),
-      listen: { host, port: options.mcpPort ?? 0 },
-      ...(mcpUpstream !== undefined ? { upstream: mcpUpstream } : {}),
-      sessionId: mcpSessionId,
-      sink: journal,
-      ...(live !== undefined ? { observeSink: live.journal } : {}),
-      ...(rules !== undefined ? { rules } : {}),
-      name: cassette.name,
-      recordedAt: null,
-      onFailure: fail,
-    },
+    ...(options.mcpServers !== undefined
+      ? {
+          mcps: options.mcpServers.map((server) =>
+            namedProxy(server, {
+              cassettePath: options.cassettePath,
+              mode,
+              host,
+              directory: options.mcpConfigDirectory,
+              journal,
+              observe: live?.journal,
+              rules,
+              name: cassette.name,
+              fail,
+              faults: parsedFaults.tools,
+              recovery,
+            }),
+          ),
+        }
+      : {
+          mcp: {
+            cassettePath: options.cassettePath,
+            mode,
+            transport: mcpTransport,
+            ...(mode === "record" && options.mcpCommand !== undefined ? { command: options.mcpCommand } : {}),
+            ...(mode === "record" && options.mcpArgs !== undefined ? { args: options.mcpArgs } : {}),
+            listen: { host, port: options.mcpPort ?? 0 },
+            ...(mode === "record" && mcpUpstream !== undefined ? { upstream: mcpUpstream } : {}),
+            sessionId: mcpSessionId,
+            sink: journal,
+            ...(live !== undefined ? { observeSink: live.journal } : {}),
+            ...(rules !== undefined ? { rules } : {}),
+            name: cassette.name,
+            recordedAt: null,
+            onFailure: fail,
+            ...(parsedFaults.tools.length > 0 ? { faults: parsedFaults.tools } : {}),
+            recovery,
+          },
+        }),
   });
+  const mcpConfigPath = await publishMcpConfig(options, proxies.endpoints);
   const preloadPath = preload ? llmPreloadPath() : undefined;
   const llmBaseUrl = preload ? DEFAULT_OPENAI : proxies.llm.url;
-  const mcpUrl = mcpTransport === "streamable-http" ? proxies.mcp.url : undefined;
-  const mcpStdioPort = mcpTransport === "stdio" ? proxies.mcp.port : undefined;
+  const multi = mcpConfigPath !== undefined;
+  const mcpUrl = !multi && mcpTransport === "streamable-http" ? proxies.mcp.url : undefined;
+  const mcpStdioPort = !multi && mcpTransport === "stdio" ? proxies.mcp.port : undefined;
   return new OpenSession({
     mode,
     cassettePath: options.cassettePath,
@@ -169,13 +210,17 @@ export async function openSession(options: SessionOptions): Promise<CassetteSess
     ...(preloadPath !== undefined ? { preloadPath } : {}),
     ...(mcpUrl !== undefined ? { mcpUrl } : {}),
     ...(mcpStdioPort !== undefined ? { mcpStdioPort } : {}),
+    ...(mcpConfigPath !== undefined ? { mcpConfigPath } : {}),
+    recovery,
+    faultSpecs: options.faultSpecs ?? [],
     env: proxyEnv({
       mode,
       cassettePath: options.cassettePath,
       llmBaseUrl,
-      mcpTransport,
+      mcpTransport: multi ? (options.mcpServers?.[0]?.transport ?? mcpTransport) : mcpTransport,
       ...(mcpUrl !== undefined ? { mcpUrl } : {}),
       ...(mcpStdioPort !== undefined ? { mcpStdioPort } : {}),
+      ...(mcpConfigPath !== undefined ? { mcpConfigPath, mcpStdioPorts: stdioPorts(proxies.endpoints) } : {}),
       ...(preload
         ? {
             preload: {
@@ -245,6 +290,9 @@ interface OpenSessionOptions {
   preloadPath?: string;
   mcpUrl?: string;
   mcpStdioPort?: number;
+  mcpConfigPath?: string;
+  recovery: FaultRecovery;
+  faultSpecs: readonly string[];
   liveJournal?: CassetteSink;
   livePath?: string;
   consumedPath?: string;
@@ -258,7 +306,10 @@ class OpenSession implements CassetteSession {
   readonly preloadPath?: string;
   readonly mcpUrl?: string;
   readonly mcpStdioPort?: number;
+  readonly mcpConfigPath?: string;
   private readonly store: CassetteStore;
+  private readonly recovery: FaultRecovery;
+  private readonly faultSpecs: readonly string[];
   private readonly journal: CassetteSink;
   private readonly sharedRecord: boolean;
   private readonly llm: ProxyHandle;
@@ -281,6 +332,9 @@ class OpenSession implements CassetteSession {
     this.mcp = options.mcp;
     this.mcpUrl = options.mcpUrl;
     this.mcpStdioPort = options.mcpStdioPort;
+    this.mcpConfigPath = options.mcpConfigPath;
+    this.recovery = options.recovery;
+    this.faultSpecs = options.faultSpecs;
     this.liveJournal = options.liveJournal;
     this.livePath = options.livePath;
     this.consumedPath = options.consumedPath;
@@ -294,6 +348,7 @@ class OpenSession implements CassetteSession {
     if (this.result !== undefined) {
       return this.result;
     }
+    const faultEvents = [...this.llm.faults(), ...this.mcp.faults()];
     await this.llm.close();
     await this.mcp.close();
     await this.journal.flush();
@@ -306,7 +361,12 @@ class OpenSession implements CassetteSession {
     }
     const live = await this.liveCassette();
     const consumed = [...this.llm.consumed(), ...this.mcp.consumed(), ...(await readConsumed(this.consumedPath))];
-    const finished = this.store.finish({ consumed, ...(live !== undefined ? { live } : {}) });
+    const faultRecovery = this.recovery.active();
+    const finished = this.store.finish({
+      consumed,
+      ...(live !== undefined ? { live } : {}),
+      ...(faultRecovery ? { faultRecovery: true } : {}),
+    });
     await this.cleanupTemps();
     const lines: string[] = [];
     if (finished.divergence !== undefined) {
@@ -314,6 +374,14 @@ class OpenSession implements CassetteSession {
     }
     if (finished.hybridText !== undefined) {
       lines.push(finished.hybridText);
+    }
+    const faultText = formatFaultReport(faultEvents, {
+      configured: this.faultSpecs.length,
+      recovery: faultRecovery,
+      mode: this.mode,
+    });
+    if (faultText.length > 0) {
+      lines.push(faultText);
     }
     if (childStatus !== 0) {
       lines.push(`Command exited with status ${childStatus}.`);
@@ -406,4 +474,92 @@ function transportFromMeta(cassette: Cassette | undefined): McpTransport | undef
 
 function isEnoent(error: unknown): boolean {
   return isPlainObject(error) && error["code"] === "ENOENT";
+}
+
+function createRecovery(): FaultRecovery {
+  let open = false;
+  return {
+    active: () => open,
+    activate: () => {
+      open = true;
+    },
+  };
+}
+
+interface NamedProxyInput {
+  cassettePath: string;
+  mode: CassetteMode;
+  host: string;
+  directory: string | undefined;
+  journal: CassetteSink;
+  observe: CassetteSink | undefined;
+  rules: readonly RedactionRule[] | undefined;
+  name: string;
+  fail: (error: Error) => void;
+  faults: readonly ToolFault[];
+  recovery: FaultRecovery;
+}
+
+function namedProxy(server: McpServerConfig, input: NamedProxyInput): NamedMcpProxy {
+  const record = input.mode === "record";
+  return {
+    name: server.name,
+    options: {
+      cassettePath: input.cassettePath,
+      mode: input.mode,
+      transport: server.transport,
+      sessionId: server.name,
+      serverName: server.name,
+      listen: { host: input.host, port: 0 },
+      sink: input.journal,
+      ...(input.observe !== undefined ? { observeSink: input.observe } : {}),
+      ...(input.rules !== undefined ? { rules: input.rules } : {}),
+      name: input.name,
+      recordedAt: null,
+      onFailure: input.fail,
+      ...(input.faults.length > 0 ? { faults: input.faults } : {}),
+      recovery: input.recovery,
+      ...(record && server.transport === "stdio"
+        ? {
+            command: server.command,
+            args: server.args,
+            ...(server.env !== undefined ? { env: server.env } : {}),
+            ...(input.directory !== undefined ? { cwd: input.directory } : {}),
+          }
+        : {}),
+      ...(record && server.transport === "streamable-http"
+        ? {
+            upstream: server.url,
+            ...(server.headers !== undefined ? { upstreamHeaders: server.headers } : {}),
+          }
+        : {}),
+    },
+  };
+}
+
+async function publishMcpConfig(
+  options: SessionOptions,
+  endpoints: readonly { name: string; transport: McpTransport; port: number; url: string }[],
+): Promise<string | undefined> {
+  if (options.mcpServers === undefined || options.mcpConfigOut === undefined) {
+    return undefined;
+  }
+  await writeRewrittenMcpConfig({
+    file: options.mcpConfigOut,
+    servers: options.mcpServers,
+    endpoints,
+  });
+  return options.mcpConfigOut;
+}
+
+function stdioPorts(
+  endpoints: readonly { name: string; transport: McpTransport; port: number }[],
+): Record<string, number> {
+  const ports: Record<string, number> = {};
+  for (const endpoint of endpoints) {
+    if (endpoint.transport === "stdio") {
+      ports[endpoint.name] = endpoint.port;
+    }
+  }
+  return ports;
 }

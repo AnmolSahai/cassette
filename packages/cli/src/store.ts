@@ -16,6 +16,8 @@ export interface Divergence {
 export interface FinishInput {
   consumed: readonly number[];
   live?: Cassette;
+  /** A mutating fault was injected, so a later recovery path is not a failure. */
+  faultRecovery?: boolean;
 }
 
 export interface FinishReport {
@@ -64,12 +66,21 @@ export class CassetteStore {
   }
 
   finish(input: FinishInput): FinishReport {
-    const divergence = this.divergence ?? unconsumedDivergence(this.cassette, input.consumed, this.mode, (message) => this.diverge(message));
+    const divergence =
+      input.faultRecovery === true
+        ? this.divergence
+        : this.divergence ?? unconsumedDivergence(this.cassette, input.consumed, this.mode, (message) => this.diverge(message));
     if (this.mode !== "replay-hybrid" || input.live === undefined) {
       return divergence === undefined ? {} : { divergence };
     }
     const diff = diffCassettes(this.cassette, input.live, this.compare ?? {});
     const verdict = hybridVerdict(diff.sameTools, diff.sameFinalState);
+    if (input.faultRecovery === true) {
+      return {
+        hybridSame: true,
+        hybridText: `HYBRID REPLAY\n${diff.text}\n\n${verdict}\n\nFaults were injected. This comparison is informational. Assert on the agent's behavior.`,
+      };
+    }
     const hybridSame = divergence === undefined && diff.same;
     return {
       ...(divergence !== undefined ? { divergence } : {}),

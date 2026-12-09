@@ -37,7 +37,7 @@ The process speaks stdio JSON-RPC. Tool descriptions stay short on purpose.
 | `run_cassette` | `pass`, `diverged`, or `failed` for `record`, `replay`, or `hybrid`. |
 | `scaffold_regression_test` | Source for a `withCassette` test, written to disk when `out` is set. |
 
-`run_cassette` takes an argv array and does not invoke a shell. Replay is strict. A divergence does not rewrite the cassette.
+`run_cassette` takes an argv array and does not invoke a shell. Replay is strict. A divergence does not rewrite the cassette. `mcpConfig` points at an `mcp.json` with several servers. `fault` is a list of replay fault specs (`tool:write_file=error:EACCES`, `llm=ratelimit`). Faults are reported in the summary and do not rewrite the cassette. After a fault, strict replay does not fail only because the agent recovers.
 
 The tests in that package use `@modelcontextprotocol/sdk`'s `Client`. One test records that client's own stdio session with `cassette record` and plays it back with `cassette replay`, so the server is exercised through Cassette itself. `src/launch.mjs` is the test entry that loads TypeScript before `dist/` exists. Hosts should run the built `dist/bin.js`.
 

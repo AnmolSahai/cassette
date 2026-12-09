@@ -10,6 +10,7 @@ export {
 export type { KnownProvider, LlmUpstreams } from "./providers.js"
 
 export { LlmProxyError } from "./errors.js"
+export type { FaultRecovery, LlmFault, LlmFaultEvent } from "./faults.js"
 
 export { LlmSession, createLlmSession } from "./session.js"
 export type { LlmDispatchResult, LlmIncomingCall, LlmSessionOptions } from "./session.js"

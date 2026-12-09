@@ -6,6 +6,7 @@ import {
   modeFromEnv,
   openSession,
   pushProcessEnv,
+  readMcpConfig,
   type CassetteSession,
   type HybridReplayOptions,
 } from "agent-cassette";
@@ -32,6 +33,17 @@ export interface WithCassetteOptions {
   mcpTransport?: "stdio" | "streamable-http";
   mcpCommand?: string;
   mcpArgs?: readonly string[];
+  /** mcp.json. One proxy per named server. Replay does not start those servers. */
+  mcpConfig?: string;
+  /** Rewritten config path. Default: <cwd>/.cassette/mcp.json. Requires mcpConfig. */
+  mcpConfigOut?: string;
+  /**
+   * Replay faults. Repeatable specs such as `tool:write_file=error:EACCES` and
+   * `llm=error:529|overloaded`. A fault run is usually paired with hybrid mode
+   * or an assertion on the agent's behavior. Strict replay does not fail only
+   * because the agent then takes a recovery path.
+   */
+  faults?: readonly string[];
   rules?: readonly RedactionRule[];
   description?: string;
   /**
@@ -61,6 +73,8 @@ export async function withCassette<T>(
   const dir = options.dir ?? path.join(callerDirectory(), "cassettes");
   const cassettePath = path.join(dir, cassetteFileName(name));
   const mode = resolveMode(existsSync(cassettePath), options);
+  const mcpConfigPath = options.mcpConfig === undefined ? undefined : path.resolve(options.mcpConfig);
+  const mcpServers = mcpConfigPath === undefined ? undefined : await readMcpConfig(mcpConfigPath);
   const session = await openSession({
     mode,
     cassettePath,
@@ -70,6 +84,14 @@ export async function withCassette<T>(
     ...(options.mcpTransport !== undefined ? { mcpTransport: options.mcpTransport } : {}),
     ...(options.mcpCommand !== undefined ? { mcpCommand: options.mcpCommand } : {}),
     ...(options.mcpArgs !== undefined ? { mcpArgs: options.mcpArgs } : {}),
+    ...(mcpServers !== undefined && mcpConfigPath !== undefined
+      ? {
+          mcpServers,
+          mcpConfigDirectory: path.dirname(mcpConfigPath),
+          mcpConfigOut: options.mcpConfigOut ?? path.join(path.dirname(cassettePath), ".cassette", "mcp.json"),
+        }
+      : {}),
+    ...(options.faults !== undefined ? { faultSpecs: options.faults } : {}),
     ...(options.rules !== undefined ? { rules: options.rules } : {}),
     ...(options.description !== undefined ? { description: options.description } : {}),
     ...hybridOptions(options),

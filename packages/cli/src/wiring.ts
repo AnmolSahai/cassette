@@ -1,14 +1,32 @@
 import { createRequire } from "node:module";
 import { createServer, type Server, type Socket } from "node:net";
 import { PassThrough } from "node:stream";
-import { LLM_PRELOAD_SPECIFIER, startLlmProxy, type LlmProxyOptions } from "agent-cassette-llm-proxy";
-import { startMcpProxy, type McpProxyOptions } from "agent-cassette-mcp-proxy";
+import type { McpTransport } from "agent-cassette-core";
+import { LLM_PRELOAD_SPECIFIER, startLlmProxy, type LlmFaultEvent, type LlmProxyOptions } from "agent-cassette-llm-proxy";
+import { startMcpProxy, type McpProxyOptions, type ToolFaultEvent } from "agent-cassette-mcp-proxy";
+
+export interface ReportedFault {
+  scope: "tool" | "llm";
+  server?: string;
+  name: string;
+  occurrence: number;
+  action: string;
+  detail: string;
+}
 
 export interface ProxyHandle {
   url: string;
   port: number;
   close(): Promise<void>;
   consumed(): readonly number[];
+  faults(): readonly ReportedFault[];
+}
+
+export interface McpEndpoint {
+  name: string;
+  transport: McpTransport;
+  port: number;
+  url: string;
 }
 
 const require = createRequire(import.meta.url);
@@ -31,16 +49,51 @@ export function llmPreloadPath(): string {
  */
 export async function startWiredProxies(input: {
   llm?: LlmProxyOptions;
-  mcp: McpProxyOptions;
-}): Promise<{ llm: ProxyHandle; mcp: ProxyHandle }> {
+  mcp?: McpProxyOptions;
+  mcps?: readonly NamedMcpProxy[];
+}): Promise<{ llm: ProxyHandle; mcp: ProxyHandle; endpoints: readonly McpEndpoint[] }> {
+  if (input.mcp === undefined && (input.mcps === undefined || input.mcps.length === 0)) {
+    throw new Error("startWiredProxies needs an MCP proxy");
+  }
   const llm = input.llm === undefined ? idleLlmHandle() : await startRealLlm(input.llm);
   try {
+    if (input.mcps !== undefined && input.mcps.length > 0) {
+      const started: StartedMcp[] = [];
+      try {
+        for (const item of input.mcps) {
+          const handle = await startRealMcp(item.options);
+          started.push({
+            name: item.name,
+            transport: item.options.transport,
+            handle,
+          });
+        }
+      } catch (error) {
+        await Promise.all(started.map((item) => item.handle.close()));
+        throw error;
+      }
+      return { llm, mcp: combineMcp(started), endpoints: endpointsOf(started) };
+    }
+    if (input.mcp === undefined) {
+      throw new Error("startWiredProxies needs an MCP proxy");
+    }
     const mcp = await startRealMcp(input.mcp);
-    return { llm, mcp };
+    return { llm, mcp, endpoints: [] };
   } catch (error) {
     await llm.close();
     throw error;
   }
+}
+
+export interface NamedMcpProxy {
+  name: string;
+  options: McpProxyOptions;
+}
+
+interface StartedMcp {
+  name: string;
+  transport: McpTransport;
+  handle: ProxyHandle;
 }
 
 async function startRealLlm(options: LlmProxyOptions): Promise<ProxyHandle> {
@@ -50,6 +103,7 @@ async function startRealLlm(options: LlmProxyOptions): Promise<ProxyHandle> {
     port: proxy.port,
     close: () => proxy.close(),
     consumed: () => proxy.session.getConsumedSeqs(),
+    faults: () => proxy.session.getFaults().map(llmFault),
   };
 }
 
@@ -69,6 +123,7 @@ async function startRealMcp(options: McpProxyOptions): Promise<ProxyHandle> {
     port,
     close: () => handle.stop(),
     consumed: () => handle.getConsumedSeqs(),
+    faults: () => handle.getFaults().map(toolFault),
   };
 }
 
@@ -101,6 +156,7 @@ async function startStdioBridge(options: McpProxyOptions): Promise<ProxyHandle> 
     port: address.port,
     url: `stdio://${host}:${address.port}`,
     consumed: () => handle.getConsumedSeqs(),
+    faults: () => handle.getFaults().map(toolFault),
     close: async () => {
       for (const socket of sockets) {
         socket.destroy();
@@ -119,6 +175,53 @@ function idleLlmHandle(): ProxyHandle {
     port: 0,
     close: () => Promise.resolve(),
     consumed: () => [],
+    faults: () => [],
+  };
+}
+
+function combineMcp(started: readonly StartedMcp[]): ProxyHandle {
+  const first = started[0];
+  if (first === undefined) {
+    throw new Error("startWiredProxies needs an MCP proxy");
+  }
+  return {
+    url: first.handle.url,
+    port: first.handle.port,
+    consumed: () => started.flatMap((item) => [...item.handle.consumed()]),
+    faults: () => started.flatMap((item) => [...item.handle.faults()]),
+    close: async () => {
+      await Promise.all(started.map((item) => item.handle.close()));
+    },
+  };
+}
+
+function endpointsOf(started: readonly StartedMcp[]): McpEndpoint[] {
+  return started.map((item) => ({
+    name: item.name,
+    transport: item.transport,
+    port: item.handle.port,
+    url: item.handle.url,
+  }));
+}
+
+function toolFault(event: ToolFaultEvent): ReportedFault {
+  return {
+    scope: event.scope,
+    ...(event.server !== undefined ? { server: event.server } : {}),
+    name: event.name,
+    occurrence: event.occurrence,
+    action: event.action,
+    detail: event.detail,
+  };
+}
+
+function llmFault(event: LlmFaultEvent): ReportedFault {
+  return {
+    scope: event.scope,
+    name: event.name,
+    occurrence: event.occurrence,
+    action: event.action,
+    detail: event.detail,
   };
 }
 

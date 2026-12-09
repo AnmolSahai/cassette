@@ -2,6 +2,8 @@ import type { Readable, Writable } from "node:stream";
 
 import type { Cassette, CassetteMode, CassetteSink, McpTransport, RedactionRule } from "agent-cassette-core";
 
+import type { FaultRecovery, ToolFault, ToolFaultEvent } from "./faults.js";
+
 /** Path the streamable HTTP proxy serves when `path` is omitted. */
 export const MCP_PROXY_PATH = "/mcp";
 
@@ -84,6 +86,24 @@ export interface McpProxyOptions {
    * STDIO has no request timer; a dead server is recorded when the process exits.
    */
   requestTimeoutMs?: number;
+  /**
+   * Replay-only tool faults. Record mode ignores them. A mutating fault lets
+   * later mismatches continue so the agent can take a recovery path.
+   */
+  faults?: readonly ToolFault[];
+  /**
+   * Name of this proxy's server, used to scope `server:<name>` faults.
+   * When `sessionId` is also set to this name, the cassette session id matches.
+   */
+  serverName?: string;
+  /** Shared latch. The first mutating fault (MCP or LLM) opens the recovery path. */
+  recovery?: FaultRecovery;
+  /**
+   * Headers added to record-mode upstream requests. Client headers win on conflict.
+   * Replay ignores them. Used so an mcp.json `headers` map reaches the real server
+   * while the rewritten client config only contains the proxy URL.
+   */
+  upstreamHeaders?: Record<string, string>;
 }
 
 export interface McpProxyHandle {
@@ -100,6 +120,8 @@ export interface McpProxyHandle {
   getFailure(): Error | undefined;
   /** Seqs consumed by strict replay. Empty while recording. */
   getConsumedSeqs(): readonly number[];
+  /** Faults this proxy applied during replay. Empty while recording. */
+  getFaults(): readonly ToolFaultEvent[];
   /** Stop listening, stop the server process, and flush a recording. Idempotent. */
   stop(): Promise<void>;
 }

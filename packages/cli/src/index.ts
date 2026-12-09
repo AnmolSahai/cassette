@@ -1,6 +1,8 @@
 export { CASSETTE_MODES } from "agent-cassette-core";
 export type { CassetteMode } from "agent-cassette-core";
 
+export { readMcpConfig } from "./mcp-config.js";
+export type { McpServerConfig } from "./mcp-config.js";
 export { resolveCassettePath } from "./paths.js";
 export { runCli } from "./cli.js";
 export type { CliOptions, CliResult } from "./cli.js";
