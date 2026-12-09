@@ -391,9 +391,6 @@ export class LlmSession {
           resolveDone()
         }
       },
-      cancel: () => {
-        cancel.abort()
-      },
     })
     return { status: upstream.status, headers, body: stream }
   }

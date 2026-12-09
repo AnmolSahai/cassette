@@ -112,7 +112,11 @@ describe.skipIf(openaiKey === undefined || openaiKey.length === 0)("live OpenAI"
       expect(recorded.live.text).toContain("mul:")
       expect(recorded.replay.text).toBe(recorded.live.text)
       expect(recorded.replay.requestId).toBe(recorded.live.requestId)
-      expect(recorded.cassette).toContain('"parallel_tool_calls":true')
+      expect(recorded.cassette).toContain("parallel_tool_calls")
+      const storedTools = JSON.parse(recorded.cassette) as {
+        interactions: Array<{ request?: { body?: { parallel_tool_calls?: boolean } } }>
+      }
+      expect(storedTools.interactions.some((item) => item.request?.body?.parallel_tool_calls === true)).toBe(true)
       expect(recorded.live.input).toBeGreaterThan(0)
       noteUsage(recorded.live.input, recorded.live.output)
     })
@@ -571,14 +575,25 @@ function requestIdOf(headers: Headers): string | null {
 
 async function storedStream(cassettePath: string): Promise<string> {
   const cassette = await readCassette(cassettePath)
-  const interaction = cassette.interactions.find(
-    (item) =>
-      item.kind === "llm" &&
-      typeof item.response?.body === "string" &&
-      (item.response.headers["content-type"] ?? "").includes("text/event-stream"),
-  )
+  const interaction = cassette.interactions.find((item) => {
+    if (item.kind !== "llm" || typeof item.response?.body !== "string") {
+      return false
+    }
+    const type = item.response.headers["content-type"] ?? ""
+    return type.includes("text/event-stream") || item.response.body.includes("data:")
+  })
   if (interaction === undefined || interaction.kind !== "llm" || typeof interaction.response?.body !== "string") {
-    throw new Error("cassette has no event-stream body")
+    const seen = cassette.interactions
+      .filter((item) => item.kind === "llm")
+      .map((item) => {
+        if (item.kind !== "llm") {
+          return ""
+        }
+        const type = item.response?.headers["content-type"] ?? "no-content-type"
+        const kind = item.error?.type ?? typeof item.response?.body
+        return `${type}/${kind}`
+      })
+    throw new Error(`cassette has no event-stream body (${seen.join(", ") || "no llm frames"})`)
   }
   return interaction.response.body
 }
