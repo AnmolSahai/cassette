@@ -90,9 +90,10 @@ export async function runSuite(options: SuiteOptions): Promise<ScenarioReport[]>
     const summary = findings.map((finding) => `${finding.file} (${finding.rule})`).join("\n");
     throw new Error(`Refusing to keep cassettes that still contain secrets:\n${summary}`);
   }
+  const models = [...new Set(reports.map((report) => report.model))];
   const body = {
     mode: options.mode,
-    model: options.model,
+    model: models.length === 1 ? (models[0] ?? options.model) : options.model,
     generatedAt: new Date().toISOString(),
     totalEstimatedUsd: roundUsd(reports.reduce((sum, report) => sum + report.estimatedUsd + report.hybridEstimatedUsd, 0)),
     scenarios: reports,

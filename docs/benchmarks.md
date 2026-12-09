@@ -1,10 +1,10 @@
 # Benchmarks
 
-Cassette was recorded and replayed against five real TypeScript agents and the official MCP reference servers. Strict replay is offline: the model and the MCP server are not contacted. Hybrid replay serves MCP from the cassette and calls Anthropic again, then compares the tool trajectory and the final assistant text.
+Cassette was recorded and replayed against six real TypeScript agents and the official MCP reference servers. Strict replay is offline: the model and the MCP server are not contacted. Hybrid replay serves MCP from the cassette and calls the model again, then compares the tool trajectory and the final assistant text.
 
-Live calls use `claude-haiku-4-5` with thinking disabled. Dollar figures use Anthropic's published list prices for that model: $1 / MTok input, $5 / MTok output, $0.10 / MTok cache read, $1.25 / MTok 5-minute cache write. `input_tokens` and `output_tokens` are taken from the cassette's `usage` objects. Cache tokens are added when the API reports them. Strict replay spends $0, so the dollars saved are the cost of the recorded run. Hybrid still pays for the live model calls; the saved amount is the recorded cost minus that second bill.
+Anthropic calls use `claude-haiku-4-5` with thinking disabled. Dollar figures use Anthropic's published list prices for that model: $1 / MTok input, $5 / MTok output, $0.10 / MTok cache read, $1.25 / MTok 5-minute cache write. OpenAI calls use `gpt-4o-mini`. Dollar figures use OpenAI's published standard prices: $0.15 / MTok input, $0.60 / MTok output, $0.075 / MTok cached input. Anthropic usage is `input_tokens` and `output_tokens`. OpenAI chat usage is `prompt_tokens` and `completion_tokens` (cached tokens are split out of the prompt total). A streamed body uses the last usage object, which is `response.completed` or the chat usage chunk before `[DONE]`. Strict replay spends $0, so the dollars saved are the cost of the recorded run. Hybrid still pays for the live model calls; the saved amount is the recorded cost minus that second bill.
 
-Live numbers are produced by [`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml), which is the only place the Anthropic key is used. A local fake of the same five agents (scripted model, real MCP servers) is `pnpm bench:fake` and does not call Anthropic. That fake suite records, strict-replays, and hybrid-replays every scenario with the real MCP server stopped during replay.
+Live numbers are produced by [`.github/workflows/benchmarks.yml`](../.github/workflows/benchmarks.yml). The Anthropic key is used by the `live` job. The OpenAI key is used by the `openai-live` job. A local fake of the same agents (scripted model, real MCP servers) is `pnpm bench:fake` and does not call either provider. That fake suite records, strict-replays, and hybrid-replays every scenario with the real MCP server stopped during replay.
 
 ## Results
 
@@ -25,6 +25,16 @@ That run also paid for hybrid, which calls Anthropic again. Hybrid cost $0.01478
 
 `memory-ai` strict replay was exact. On this recording, hybrid called `create_entities` and then answered `FINAL Ada keeps cassettes` without `search_nodes`, so the cassette still had that call left. A second workflow run ([48166453311](https://github.com/AnmolSahai/cassette/actions/runs/48166453311)) was strict-exact for all five again, and `memory-ai` hybrid matched that time. Hybrid for that agent is 1/2. The workflow does not fail the job on a hybrid miss when strict replay passed. The table and the committed cassettes are from run 48164137881.
 
+### OpenAI
+
+Measured on `gpt-4o-mini` in [benchmark run 48227930355](https://github.com/AnmolSahai/cassette/actions/runs/48227930355). The cassette is `benchmarks/cassettes/openai-filesystem.cassette.json` and the raw row is `benchmarks/results/openai-live.json`. `authorization` and `openai-organization` are `[REDACTED]`. `x-request-id` is kept. Strict replay was exact: same answer, exit 0, filesystem server not running. Hybrid was exact.
+
+| Scenario | Transport | Live | Strict replay | Speedup | Tools | Tokens in / out | Recorded cost | Saved on strict replay | Hybrid |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| openai-filesystem | stdio | 3.8s | 1.0s | 3.7× | 2 | 897 / 36 | $0.000156 | $0.000156 | exact |
+
+The recording's upstream time was 2.6s. Strict replay spends $0. Hybrid called `gpt-4o-mini` again and matched the tool trajectory and `FINAL alpha beta`, at the same $0.000156. Record plus hybrid was **$0.000312**. No cache tokens were reported. The same run's proxy live tests (chat, responses, streaming, tools, the fetch interceptor, the CLI, and the Vercel AI SDK) used 244 input tokens and 72 output tokens, about **$0.000080**.
+
 ## Scenarios
 
 | Id | Agent | MCP server | What it does |
@@ -34,12 +44,13 @@ That run also paid for hybrid, which calls Anthropic again. Hybrid cost $0.01478
 | `everything-langchain` | `@langchain/anthropic` and `@langchain/mcp-adapters` (legacy initialize) | `@modelcontextprotocol/server-everything` | `echo`, then `get-sum` |
 | `http-memory` | `@anthropic-ai/sdk` and `StreamableHTTPClientTransport` | memory server on streamable HTTP | Same graph writes as `memory-ai`, over SSE |
 | `sequential-sdk` | `@anthropic-ai/sdk` and the MCP SDK | `@modelcontextprotocol/server-sequential-thinking` | Two stateful thought steps |
+| `openai-filesystem` | `openai` and `@modelcontextprotocol/sdk` over stdio | `@modelcontextprotocol/server-filesystem` | Reads `hello.txt`, then `note.txt` |
 
 Tool arguments are relative (`hello.txt`, entity name `Ada`) so a cassette does not embed the machine's absolute path. Prompts ask for one exact final line, which is what hybrid compares.
 
 ## Reproduce
 
-Node 22 or newer (the reference servers' `engines` field says 24; they run on 22). pnpm 10. No OpenAI key.
+Node 22 or newer (the reference servers' `engines` field says 24; they run on 22). pnpm 10. The fake suite needs no API key.
 
 ```bash
 pnpm install
@@ -47,9 +58,9 @@ pnpm build
 pnpm bench:fake
 ```
 
-`pnpm bench:fake` records each agent against a local scripted Anthropic server and the real MCP server, then strict-replays with that server stopped, then hybrid-replays against the script. It writes `benchmarks/results/fake.json` and refuses to keep a cassette that still contains a secret.
+`pnpm bench:fake` records each agent against a local scripted model server and the real MCP server, then strict-replays with that server stopped, then hybrid-replays against the script. It writes `benchmarks/results/fake.json` and refuses to keep a cassette that still contains a secret.
 
-Live runs happen in GitHub Actions. The workflow triggers on `workflow_dispatch` and on pushes to `bench/**`. It fails immediately if the `ANTHROPIC_API_KEY` repository secret is missing, runs the fake suite, runs `packages/llm-proxy/src/live.test.ts` against Anthropic, runs `pnpm exec tsx benchmarks/src/run.ts --live`, scans the cassettes, and uploads `benchmarks/results/live.json` plus `benchmarks/cassettes/`. The key is never printed. Cassettes are redacted by Cassette and scanned again before upload.
+Live runs happen in GitHub Actions. The workflow triggers on `workflow_dispatch` and on pushes to `bench/**` or `cursor/openai-live-4cb5`. The Anthropic job fails immediately if `ANTHROPIC_API_KEY` is missing. The `openai-live` job fails immediately if `OPENAI_API_KEY` is missing, then records and strict-replays real Chat Completions and Responses calls (including SSE and tool calls) through the proxy, the fetch interceptor, and the CLI, then runs `pnpm exec tsx benchmarks/src/run.ts --live --only openai-filesystem`. Neither job prints the key. Cassettes are redacted by Cassette and scanned again before upload.
 
 To replay a committed cassette offline:
 
@@ -74,4 +85,4 @@ The dummy key is sent only as far as the local proxy. Strict replay does not for
 - `@anthropic-ai/sdk` 1.18 has no `temperature` field on `messages.create`. These runs send `thinking: { type: "disabled" }` so Haiku does not spend the output budget on reasoning. Hybrid replay still needs the model to repeat the same tool arguments and the same final line. A wording change is a hybrid miss, not a Cassette mismatch.
 - Vercel AI SDK treats `ANTHROPIC_BASE_URL` as already including `/v1`, except for the literal host `https://api.anthropic.com`. Cassette sets the bare proxy origin, so the memory agent passes `${ANTHROPIC_BASE_URL}/v1` as `baseURL`. The official SDK and LangChain want the bare origin.
 - Strict replay matches each request to the earliest unused exchange with the same canonical hash, so parallel calls can finish in any order. Identical calls still replay in recorded order. Hybrid still compares the tool trajectory. `--match tools`, `--ignore-args`, and `--unordered-reads` loosen that comparison.
-- There is no OpenAI key here, so the live proxy tests skip OpenAI. The workflow runs the Anthropic cases.
+- OpenAI's official SDK base URL includes `/v1`. Cassette's `OPENAI_BASE_URL` is the proxy origin, so the OpenAI agent appends `/v1` when it is missing. Node's fetch can decompress a brotli body and still leave `content-encoding: br`. The proxy treats a failed inflate as an already-decoded body, and it asks upstream for `accept-encoding: identity`.
