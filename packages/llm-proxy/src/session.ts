@@ -693,6 +693,9 @@ function enrichLlmMismatch(error: unknown, cassette: Cassette, request: HttpRequ
   if (!(error instanceof CassetteMismatchError)) {
     return error instanceof Error ? error : new LlmProxyError("LLM replay failed")
   }
+  if (error.message.includes("Closest candidate")) {
+    return error
+  }
   const expected =
     error.expected === undefined
       ? undefined

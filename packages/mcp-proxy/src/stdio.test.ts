@@ -84,7 +84,7 @@ describe("stdio proxy", () => {
     }
   });
 
-  it("commits overlapping calls when they finish and strict replay follows that order", async () => {
+  it("commits overlapping calls when they finish and strict replay matches either order", async () => {
     const { cassettePath } = await tempPaths();
     const record = await openStdio("record", cassettePath);
     try {
@@ -123,6 +123,9 @@ describe("stdio proxy", () => {
     expect(fast.seq).toBeLessThan(slow.seq);
     expect(slow.timing.offsetMs).toBeLessThanOrEqual(fast.timing.offsetMs);
     expect(slow.timing.durationMs).toBeGreaterThanOrEqual(200);
+    if (slow.timing.offsetMs < fast.timing.offsetMs) {
+      expect(slow.match.sequence).toBeLessThan(fast.match.sequence ?? 0);
+    }
 
     const good = await openStdio("replay-strict", cassettePath);
     try {
@@ -130,18 +133,22 @@ describe("stdio proxy", () => {
       good.client.send({ jsonrpc: "2.0", method: "notifications/initialized" });
       good.client.send({
         jsonrpc: "2.0",
-        id: 3,
-        method: "tools/call",
-        params: { name: "echo", arguments: { delayMs: 0, label: "fast" } },
-      });
-      good.client.send({
-        jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
         params: { name: "echo", arguments: { delayMs: 250, label: "slow" } },
       });
-      expect((await good.client.readJson())["id"]).toBe(3);
-      expect((await good.client.readJson())["id"]).toBe(2);
+      good.client.send({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "echo", arguments: { delayMs: 0, label: "fast" } },
+      });
+      const slowReply = await good.client.readJson();
+      const fastReply = await good.client.readJson();
+      expect(slowReply["id"]).toBe(2);
+      expect(slowReply["result"]).toEqual({ echo: { delayMs: 250, label: "slow" } });
+      expect(fastReply["id"]).toBe(3);
+      expect(fastReply["result"]).toEqual({ echo: { delayMs: 0, label: "fast" } });
       expect(good.proxy.getFailure()).toBeUndefined();
     } finally {
       await stopMcpProxy(good.proxy);
@@ -155,10 +162,14 @@ describe("stdio proxy", () => {
         jsonrpc: "2.0",
         id: 2,
         method: "tools/call",
-        params: { name: "echo", arguments: { delayMs: 250, label: "slow" } },
+        params: { name: "echo", arguments: { delayMs: 0, label: "missing" } },
       });
       const diverged = await bad.client.readJson();
-      expect(diverged["error"]).toMatchObject({ message: expect.stringContaining("Strict replay diverged") });
+      expect(diverged["error"]).toMatchObject({
+        message: expect.stringContaining("Strict replay diverged"),
+      });
+      expect(String((diverged["error"] as { message?: string }).message)).toContain("Closest candidate");
+      expect(String((diverged["error"] as { message?: string }).message)).toContain("missing");
       expect(bad.proxy.getFailure()).toBeInstanceOf(CassetteMismatchError);
     } finally {
       await stopMcpProxy(bad.proxy);

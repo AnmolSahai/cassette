@@ -95,5 +95,5 @@ Call `assertIntegrity` happens inside startup via `readCassette` before any repl
 - SSE `id` / `Last-Event-ID` resume is not replayed. Events are sent again from the cassette.
 - The legacy HTTP+SSE transport (separate SSE and POST endpoints) is not implemented.
 - Server stderr is not recorded.
-- Overlapping calls are stored in completion order. Strict replay has to issue them in that order, which can differ from start order.
+- Overlapping calls are stored in completion order. Strict replay matches the request hash, so the calls can arrive in any order. Identical calls still replay in recorded order.
 - `@modelcontextprotocol/server-everything@2.4.1` was checked by hand over STDIO: `initialize`, `tools/list`, and `tools/call` echo replay with strict matching. Nested key order follows the cassette, so the replay bytes are not the server's original JSON text.

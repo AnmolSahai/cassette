@@ -11,7 +11,7 @@ export class CassetteFormatError extends Error {
 
 export interface IntegrityIssue {
   seq: number;
-  code: "seq" | "id" | "input-hash" | "chain-hash" | "occurrence";
+  code: "seq" | "id" | "input-hash" | "chain-hash" | "occurrence" | "sequence";
   message: string;
 }
 

@@ -7,5 +7,5 @@ export type { CliOptions, CliResult } from "./cli.js";
 export { modeFromEnv, pushProcessEnv } from "./env.js";
 export { openSession } from "./session.js";
 export type { CassetteSession, SessionOptions, SessionResult } from "./session.js";
-export { diffTrajectories, recordedUpstreamMs, trajectoryOf } from "./trajectory.js";
-export type { ToolStep, Trajectory, TrajectoryDiff } from "./trajectory.js";
+export { diffCassettes, diffTrajectories, recordedUpstreamMs, trajectoryOf } from "./trajectory.js";
+export type { HybridReplayOptions, ToolStep, Trajectory, TrajectoryDiff } from "./trajectory.js";

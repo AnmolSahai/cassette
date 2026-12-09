@@ -25,7 +25,7 @@ needs_api_key:
 
 - Record OpenAI and Anthropic HTTP calls and MCP JSON-RPC (stdio and streamable HTTP) into one `.cassette.json`.
 - Replay strict: 100% offline. Fail when a request or tool argument diverges.
-- Replay hybrid (`replay-hybrid`): MCP from the cassette, LLM live. Fail when the tool trajectory or the final state differs.
+- Replay hybrid (`replay-hybrid`): MCP from the cassette, LLM live. Fail when the tool trajectory or the final state differs. `--match tools`, `--ignore-args`, and `--unordered-reads` loosen the tool comparison. Default is exact.
 - Diff two cassettes on tool trajectory and final state.
 - Inspect sessions, tool steps, and final state.
 - Vitest: `withCassette(name, fn)` records when the file is missing and replays otherwise.

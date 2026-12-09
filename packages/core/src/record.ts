@@ -1,3 +1,4 @@
+import { assignCausal, usesCausalChain, type CausalFrame } from "./causal.js";
 import { CASSETTE_VERSION } from "./constants.js";
 import type { InteractionDraft } from "./drafts.js";
 import { CassetteFormatError } from "./errors.js";
@@ -44,23 +45,100 @@ export function recordInteraction(
   const inputHash = hashMatchMaterial(matchMaterial(view));
   const sessionId = view.session.id;
   const prior = cassette.interactions.filter((interaction) => interaction.session.id === sessionId);
+  const seq = cassette.interactions.length;
+  const causal = usesCausalChain(cassette.version);
   const interaction = {
     ...redacted.value,
-    seq: cassette.interactions.length,
-    id: draft.id ?? String(cassette.interactions.length),
+    seq,
+    id: draft.id ?? String(seq),
     match: {
       inputHash,
-      chainHash: computeChainHash(chainOf(prior), inputHash),
+      chainHash: causal ? inputHash : computeChainHash(chainOf(prior), inputHash),
       occurrence: prior.filter((item) => item.match.inputHash === inputHash).length,
     },
     redactions: redacted.redactions,
   };
+  const appended = [...cassette.interactions, interaction];
   const next = parseCassetteValue({
     ...cassette,
-    interactions: [...cassette.interactions, interaction],
+    interactions: causal ? stampCausal(appended) : appended,
   });
   assertIntegrity(next);
   return next;
+}
+
+interface Stampable {
+  seq: number;
+  sessionId: string;
+  offsetMs: number;
+  durationMs: number;
+  inputHash: string;
+  occurrence: number;
+}
+
+function stampCausal(interactions: readonly unknown[]): unknown[] {
+  const frames = interactions.map(asStampable);
+  const assigned = assignCausal(
+    frames.map(
+      (frame): CausalFrame => ({
+        seq: frame.seq,
+        sessionId: frame.sessionId,
+        offsetMs: frame.offsetMs,
+        durationMs: frame.durationMs,
+        inputHash: frame.inputHash,
+      }),
+    ),
+  );
+  return interactions.map((frame, index) => {
+    const stamp = frames[index];
+    if (stamp === undefined || !isPlainObject(frame)) {
+      throw new CassetteFormatError("Interaction is missing match metadata");
+    }
+    const next = assigned.get(stamp.seq);
+    if (next === undefined) {
+      throw new CassetteFormatError(`No causal assignment for seq ${stamp.seq}`);
+    }
+    return {
+      ...frame,
+      match: {
+        inputHash: stamp.inputHash,
+        chainHash: next.chainHash,
+        occurrence: stamp.occurrence,
+        sequence: next.sequence,
+      },
+    };
+  });
+}
+
+function asStampable(frame: unknown): Stampable {
+  if (!isPlainObject(frame) || typeof frame["seq"] !== "number") {
+    throw new CassetteFormatError("Interaction is missing seq");
+  }
+  if (!isPlainObject(frame["session"]) || typeof frame["session"]["id"] !== "string") {
+    throw new CassetteFormatError("Interaction is missing a session id");
+  }
+  if (
+    !isPlainObject(frame["timing"]) ||
+    typeof frame["timing"]["offsetMs"] !== "number" ||
+    typeof frame["timing"]["durationMs"] !== "number"
+  ) {
+    throw new CassetteFormatError("Interaction is missing timing");
+  }
+  if (
+    !isPlainObject(frame["match"]) ||
+    typeof frame["match"]["inputHash"] !== "string" ||
+    typeof frame["match"]["occurrence"] !== "number"
+  ) {
+    throw new CassetteFormatError("Interaction is missing match metadata");
+  }
+  return {
+    seq: frame["seq"],
+    sessionId: frame["session"]["id"],
+    offsetMs: frame["timing"]["offsetMs"],
+    durationMs: frame["timing"]["durationMs"],
+    inputHash: frame["match"]["inputHash"],
+    occurrence: frame["match"]["occurrence"],
+  };
 }
 
 function chainOf(prior: readonly Interaction[]): string | undefined {

@@ -36,7 +36,7 @@ test("regression: read-notes", async () => {
 
 5. Replay until it passes. `run_cassette` with `mode: "replay"` (strict, offline). `status: "pass"` means the requests matched. `status: "diverged"` means a request or tool argument changed. The `summary` names the step. Fix the agent. Replay again. Keep the cassette.
 
-6. Use hybrid only to ask whether a live model still picks the same tools. `mode: "hybrid"` serves MCP from the cassette and calls the LLM upstream. It returns `diverged` when the tool trajectory or the final state differs. Skip hybrid when no model key is available.
+6. Use hybrid only to ask whether a live model still picks the same tools. `mode: "hybrid"` serves MCP from the cassette and calls the LLM upstream. It returns `diverged` when the tool trajectory or the final state differs. The default comparison is exact. For a prompt or model change, add `--match tools` (names only), `--ignore-args tool.path` (drop specific fields), or `--unordered-reads` with `--read-only tool` (consecutive reads are a set). `withCassette` takes the same options: `match`, `ignoreArgs`, `unorderedReads`, and `readOnly`. Skip hybrid when no model key is available.
 
 7. Diff when you need a before and after. `diff_cassettes` on the two files. `same: false` means a tool step or the final state changed. Update the committed cassette only when the user wants that new behavior frozen.
 
@@ -48,7 +48,7 @@ test("regression: read-notes", async () => {
 npx agent-cassette inspect run.cassette.json
 npx agent-cassette record --openai-upstream http://127.0.0.1:4010 --mcp-upstream http://127.0.0.1:4011 -- node agent.js
 npx agent-cassette replay -- node agent.js
-npx agent-cassette replay --hybrid -- node agent.js
+npx agent-cassette replay --hybrid --match tools --ignore-args read_file.path --unordered-reads --read-only read_file -- node agent.js
 npx agent-cassette diff before.cassette.json after.cassette.json
 ```
 

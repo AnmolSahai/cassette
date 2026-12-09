@@ -22,11 +22,11 @@ Cassette records an AI agent run — LLM calls to Anthropic or OpenAI, and MCP t
 
 ## Why
 
-A test that calls a live model can take a different path each time. It spends money, it waits on the network, and it can change a real system. Cassette records that run once. Strict replay serves the recorded responses, in order, and fails if the agent asks for something else.
+A test that calls a live model can take a different path each time. It spends money, it waits on the network, and it can change a real system. Cassette records that run once. Strict replay serves the recorded response for each request. Identical requests still come back in the order they were recorded. A different request fails the run.
 
 | | Live run | Cassette replay |
 | --- | --- | --- |
-| Determinism | The model can pick another tool, or another sentence | Strict replay returns the recorded bytes, in order |
+| Determinism | The model can pick another tool, or another sentence | Strict replay returns the recorded response for that request |
 | Cost | You pay for every token | Strict replay spends $0 |
 | Speed | Seconds, plus the model | Tens of milliseconds in Vitest. About a second from the CLI, because the process still starts |
 | Side effects | Tools hit real systems | Nothing upstream is called |
@@ -57,6 +57,8 @@ npx agent-cassette diff before.cassette.json after.cassette.json
 ```
 
 The `--` is required. It splits Cassette's flags from the agent command. Replay is strict unless you pass `--hybrid`. `record` does not take `--strict` or `--hybrid`. The file defaults to `<cwd>/<script>.cassette.json`.
+
+Hybrid comparison is exact unless you loosen it. `--match tools` compares the tool-name sequence and ignores arguments. `--ignore-args read_file.path,write_file` drops those fields, or every argument of a tool. `--unordered-reads` treats a run of consecutive read-only calls as a set. A tool is read-only when `tools/list` recorded `readOnlyHint: true`, or when you pass `--read-only read_file,stat_file`. The same flags work on `cassette diff`. `--no-color` prints the diff as plain text. A terminal gets color.
 
 The child receives `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` pointed at the LLM proxy, and either `CASSETTE_MCP_URL` (Streamable HTTP, the default) or `CASSETTE_MCP_STDIO_PORT` (STDIO). On record, the OpenAI upstream defaults to `OPENAI_BASE_URL`, then `https://api.openai.com`. Streamable HTTP MCP needs `--mcp-upstream` while recording. STDIO recording is `--mcp-transport stdio --mcp-command <bin>`, with repeatable `--mcp-arg`. Strict replay reads upstreams from the file and does not connect to them. A mismatch prints `CASSETTE DIVERGED` and exits 1. Hybrid exits 1 when the tool trajectory or the final state differs.
 
@@ -131,10 +133,10 @@ flowchart LR
 | Mode | What it does |
 | --- | --- |
 | `record` | Run the agent against the network. Redact, then append each exchange. |
-| `replay-strict` | Serve the recording, in order. Fail if a request or a tool argument diverges. |
+| `replay-strict` | Serve each request from the unconsumed exchange with the same canonical hash. Identical calls stay in recorded order. Fail if a request has no match. |
 | `replay-hybrid` | Serve MCP from the file. Call the LLM live. Compare the tool trajectory and the final state. |
 
-LLM and MCP traffic can be split on hybrid replay because each provider and each MCP session has its own hash chain. JSON-RPC ids are not part of the match. Loopback LLM URLs are stored as `https://api.openai.com` or `https://api.anthropic.com`, so a later replay still matches after the listen port changes. The format is version 1. See [docs/cassette-format.md](docs/cassette-format.md).
+LLM and MCP traffic can be split on hybrid replay because each provider and each MCP session has its own hash chain. JSON-RPC ids are not part of the match. Loopback LLM URLs are stored as `https://api.openai.com` or `https://api.anthropic.com`, so a later replay still matches after the listen port changes. New files are version 1.1. Version 1 files still load. See [docs/cassette-format.md](docs/cassette-format.md).
 
 ## Benchmarks
 
@@ -196,7 +198,7 @@ Change the format in `agent-cassette-core` and bump `CASSETTE_VERSION`. The othe
 <details>
 <summary>Cassette format</summary>
 
-A cassette is version `1` JSON. Keys are written in a stable order, so a one-line change in a tool argument is a one-line Git diff. `version`, `name`, and `interactions` are the top level. Each frame is an LLM call or an MCP JSON-RPC exchange, with timing and a hash chain. Auth headers are stored as `[REDACTED]`.
+A cassette is version `1.1` JSON. Version `1` files still load. Keys are written in a stable order, so a one-line change in a tool argument is a one-line Git diff. `version`, `name`, and `interactions` are the top level. Each frame is an LLM call or an MCP JSON-RPC exchange, with timing and a hash chain. Auth headers are stored as `[REDACTED]`.
 
 The field list, a worked example, and the match rules are in [docs/cassette-format.md](docs/cassette-format.md).
 
@@ -215,8 +217,7 @@ It is not a DLP system. Prompts, tool arguments, and model output are stored as 
 <summary>Limitations</summary>
 
 - CLI replay includes process startup. The benchmark agents took 0.9 s to 1.8 s. The in-process demo was 12 ms. The notes Vitest replay was 53 ms.
-- Hybrid calls the model again. It can miss. On the benchmark run linked above it matched 4 of 5.
-- Overlapping calls are stored in completion order. Strict replay has to issue them in that order.
+- Hybrid calls the model again. It can miss. On the benchmark run linked above it matched 4 of 5. `--match tools`, `--ignore-args`, and `--unordered-reads` loosen that comparison. Strict replay stays exact.
 - A long-lived Streamable HTTP GET is not resumed with `Last-Event-ID`. Events are sent again from the file.
 - The live benchmark used Anthropic only. The OpenAI proxy is tested against fixtures, not a live OpenAI key.
 - The npm packages are 0.1.0 and are not published yet. `npx agent-cassette` resolves after the Release workflow runs.

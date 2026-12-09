@@ -2,10 +2,13 @@ export { canonicalize } from "./canonicalJson.js";
 export {
   CASSETTE_MODES,
   CASSETTE_VERSION,
+  CASSETTE_VERSION_V1,
   HASH_ALGORITHM,
   REDACTED,
   REDACTED_USERINFO,
 } from "./constants.js";
+export { diffFields } from "./fieldDiff.js";
+export type { FieldDiff } from "./fieldDiff.js";
 export type { CassetteMode } from "./constants.js";
 export type {
   HttpDraft,
@@ -29,8 +32,8 @@ export { readCassette, serializeCassette, writeCassette } from "./io.js";
 export { CassetteJournal } from "./journal.js";
 export type { CassetteJournalOptions, CassetteSink } from "./journal.js";
 export type { ReadCassetteOptions } from "./io.js";
-export { CassetteMatcher, assertMatch, createMatchState, matchNext } from "./match.js";
-export type { MatchMode, MatchOptions, MatchResult, MatchState } from "./match.js";
+export { CassetteMatcher, assertMatch, createMatchState, formatReplayGap, matchNext, replayGaps } from "./match.js";
+export type { MatchMode, MatchOptions, MatchResult, MatchState, ReplayGapOptions } from "./match.js";
 export { asMatchView, matchMaterial, matchViewOf } from "./material.js";
 export type { MatchView } from "./material.js";
 export { parseCassette } from "./parse.js";

@@ -23,6 +23,11 @@ export const matchMetaSchema = z
     inputHash: sha256Schema,
     chainHash: sha256Schema,
     occurrence: z.number().int().nonnegative(),
+    /**
+     * Causal index within the session. Present on version 1.1.
+     * Concurrent exchanges are ordered by start time, not completion.
+     */
+    sequence: z.number().int().nonnegative().optional(),
   })
   .strict();
 
@@ -187,9 +192,11 @@ export const interactionSchema = z.discriminatedUnion("kind", [
   httpInteractionSchema,
 ]);
 
+const cassetteVersionSchema = z.union([z.literal(1), z.literal(CASSETTE_VERSION)]);
+
 const cassetteObjectSchema = z
   .object({
-    version: z.literal(CASSETTE_VERSION),
+    version: cassetteVersionSchema,
     name: z.string().min(1),
     recordedAt: z.string().datetime({ offset: true }).optional(),
     meta: z.record(z.string()).optional(),
@@ -216,8 +223,40 @@ export const cassetteSchema = cassetteObjectSchema.superRefine((cassette, ctx) =
     }
     seenIds.add(interaction.id);
     refineInteraction(interaction, index, ctx);
+    refineSequence(cassette.version, interaction, index, ctx);
   }
 });
+
+function refineSequence(
+  version: z.infer<typeof cassetteVersionSchema>,
+  interaction: z.infer<typeof interactionSchema>,
+  index: number,
+  ctx: z.RefinementCtx,
+): void {
+  const sequence = interaction.match.sequence;
+  switch (version) {
+    case 1:
+      if (sequence !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["interactions", index, "match", "sequence"],
+          message: "version 1 interactions cannot include match.sequence",
+        });
+      }
+      return;
+    case 1.1:
+      if (sequence === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["interactions", index, "match", "sequence"],
+          message: "version 1.1 interactions require match.sequence",
+        });
+      }
+      return;
+    default:
+      assertNever(version);
+  }
+}
 
 function refineInteraction(
   interaction: z.infer<typeof interactionSchema>,

@@ -6,7 +6,7 @@ import { readCassette, type CassetteMode, type McpTransport } from "agent-casset
 import { childEnv, describeMode, modeFromEnv, parseCassetteMode } from "./env.js";
 import { resolveCassettePath } from "./paths.js";
 import { openSession, type SessionOptions } from "./session.js";
-import { formatCassetteDiff, formatInspect } from "./trajectory.js";
+import { formatCassetteDiff, formatInspect, type HybridReplayOptions } from "./trajectory.js";
 import { errorMessage } from "./util.js";
 
 export interface CliResult {
@@ -41,6 +41,16 @@ Options:
   --strict                  Replay every LLM and MCP call from the cassette (default).
   --hybrid                  Serve MCP from the cassette, call the LLM live, then
                             compare tool trajectory and final state.
+  --match <exact|tools>     Hybrid and diff comparison. exact is the default.
+                            tools compares the tool-name sequence and ignores args.
+  --ignore-args <list>      Hybrid and diff. Comma-separated tool or tool.path.
+                            Repeatable. tool ignores every argument of that tool.
+  --unordered-reads         Hybrid and diff. Consecutive read-only calls compare
+                            as a set. Read-only comes from tools/list annotations
+                            and from --read-only.
+  --read-only <tools>       Comma-separated tool names treated as read-only.
+  --color                   Color the trajectory diff.
+  --no-color                Plain text. Also implied by NO_COLOR.
   --llm-port <port>         LLM proxy port. Default: ephemeral. CASSETTE_LLM_PORT.
   --mcp-port <port>         MCP proxy port. Default: ephemeral. CASSETTE_MCP_PORT.
   --mcp-transport <kind>    stdio or streamable-http. Default: streamable-http.
@@ -116,6 +126,10 @@ async function runProxyCommand(
   }
   if (parsed.flags.strict && parsed.flags.hybrid) {
     return fail(options, "Pass either --strict or --hybrid, not both.");
+  }
+  const hybridError = hybridFlagError(command, parsed.flags);
+  if (hybridError !== undefined) {
+    return fail(options, hybridError);
   }
   const cwd = path.resolve(parsed.flags.cwd ?? process.cwd());
   const cassettePath = resolveCassettePath(cwd, parsed.flags.cassette, process.env["CASSETTE_PATH"], split.child);
@@ -198,19 +212,26 @@ async function runProxyCommand(
 }
 
 async function runDiff(argv: readonly string[], options: CliOptions): Promise<CliResult> {
-  const files = positionals(argv);
-  if ("error" in files) {
-    return fail(options, files.error);
+  const split = partitionDiffArgs(argv);
+  if ("error" in split) {
+    return fail(options, split.error);
   }
-  if (files.values.length !== 2) {
+  if (split.files.length !== 2) {
     return fail(options, "Usage: cassette diff <left.cassette.json> <right.cassette.json>");
   }
-  const [leftPath, rightPath] = files.values;
+  const parsed = parseFlags(split.flags);
+  if ("error" in parsed) {
+    return fail(options, parsed.error);
+  }
+  if (parsed.flags.color && parsed.flags.noColor) {
+    return fail(options, "Pass either --color or --no-color, not both.");
+  }
+  const [leftPath, rightPath] = split.files;
   if (leftPath === undefined || rightPath === undefined) {
     return fail(options, "Usage: cassette diff <left.cassette.json> <right.cassette.json>");
   }
   const [left, right] = await Promise.all([readCassette(leftPath), readCassette(rightPath)]);
-  const diff = formatCassetteDiff(leftPath, rightPath, left, right);
+  const diff = formatCassetteDiff(leftPath, rightPath, left, right, compareOptions(parsed.flags, process.stdout));
   const sink = createSink(options);
   sink.write("stdout", diff.text);
   return sink.finish(diff.same ? 0 : 1);
@@ -267,6 +288,12 @@ interface Flags {
   hybrid: boolean;
   help: boolean;
   llmPreload: boolean;
+  match?: "exact" | "tools";
+  ignoreArgs: string[];
+  unorderedReads: boolean;
+  readOnly: string[];
+  color: boolean;
+  noColor: boolean;
 }
 
 function sessionOptions(flags: Flags, cassettePath: string, mode: CassetteMode): SessionOptions {
@@ -285,7 +312,50 @@ function sessionOptions(flags: Flags, cassettePath: string, mode: CassetteMode):
     ...(flags.mcpUpstream !== undefined ? { mcpUpstream: flags.mcpUpstream } : { mcpUpstream: envValue("CASSETTE_MCP_UPSTREAM") }),
     ...(flags.description !== undefined ? { description: flags.description } : {}),
     ...(flags.llmPreload ? { llmPreload: true } : {}),
+    ...(flags.hybrid ? { hybrid: compareOptions(flags, process.stderr) } : {}),
   };
+}
+
+function compareOptions(flags: Flags, stream: NodeJS.WriteStream): HybridReplayOptions {
+  return {
+    ...(flags.match !== undefined ? { match: flags.match } : {}),
+    ...(flags.ignoreArgs.length > 0 ? { ignoreArgs: flags.ignoreArgs } : {}),
+    ...(flags.unorderedReads ? { unorderedReads: true } : {}),
+    ...(flags.readOnly.length > 0 ? { readOnly: flags.readOnly } : {}),
+    color: useColor(stream, flags),
+  };
+}
+
+function hybridFlagError(command: "record" | "replay" | "proxy", flags: Flags): string | undefined {
+  if (flags.color && flags.noColor) {
+    return "Pass either --color or --no-color, not both.";
+  }
+  const used =
+    flags.match !== undefined || flags.ignoreArgs.length > 0 || flags.unorderedReads || flags.readOnly.length > 0;
+  if (!used) {
+    return undefined;
+  }
+  if (command === "replay" && flags.hybrid) {
+    return undefined;
+  }
+  return "--match, --ignore-args, --unordered-reads, and --read-only apply to replay --hybrid.";
+}
+
+function useColor(stream: NodeJS.WriteStream, flags: Flags): boolean {
+  if (flags.noColor) {
+    return false;
+  }
+  if (flags.color) {
+    return true;
+  }
+  if (process.env["NO_COLOR"] !== undefined) {
+    return false;
+  }
+  const force = process.env["FORCE_COLOR"];
+  if (force !== undefined && force !== "" && force !== "0") {
+    return true;
+  }
+  return stream.isTTY === true;
 }
 
 function modeFor(command: "record" | "replay" | "proxy", flags: Flags): CassetteMode {
@@ -317,7 +387,18 @@ function splitCommand(argv: readonly string[]): { flags: string[]; child: string
 }
 
 function parseFlags(args: readonly string[]): { flags: Flags } | { error: string } {
-  const flags: Flags = { mcpArgs: [], strict: false, hybrid: false, help: false, llmPreload: false };
+  const flags: Flags = {
+    mcpArgs: [],
+    strict: false,
+    hybrid: false,
+    help: false,
+    llmPreload: false,
+    ignoreArgs: [],
+    unorderedReads: false,
+    readOnly: [],
+    color: false,
+    noColor: false,
+  };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === undefined) {
@@ -342,6 +423,15 @@ function parseFlags(args: readonly string[]): { flags: Flags } | { error: string
       case "--hybrid":
         flags.hybrid = true;
         break;
+      case "--unordered-reads":
+        flags.unorderedReads = true;
+        break;
+      case "--color":
+        flags.color = true;
+        break;
+      case "--no-color":
+        flags.noColor = true;
+        break;
       case "--llm-preload":
         flags.llmPreload = true;
         break;
@@ -356,7 +446,10 @@ function parseFlags(args: readonly string[]): { flags: Flags } | { error: string
       case "--openai-upstream":
       case "--anthropic-upstream":
       case "--mcp-upstream":
-      case "--description": {
+      case "--description":
+      case "--match":
+      case "--ignore-args":
+      case "--read-only": {
         const value = take(arg);
         if (typeof value !== "string") {
           return value;
@@ -450,9 +543,86 @@ function assignFlag(flags: Flags, arg: string, value: string): { error: string }
     case "--description":
       flags.description = value;
       return undefined;
+    case "--match": {
+      const mode = parseMatchMode(value);
+      if (typeof mode !== "string") {
+        return mode;
+      }
+      flags.match = mode;
+      return undefined;
+    }
+    case "--ignore-args": {
+      const items = parseCommaList(value, arg);
+      if (!Array.isArray(items)) {
+        return items;
+      }
+      for (const item of items) {
+        const dot = item.indexOf(".");
+        if (dot === 0 || (dot !== -1 && item.slice(dot + 1).length === 0)) {
+          return { error: `${arg} entry "${item}" must be tool or tool.path.` };
+        }
+      }
+      flags.ignoreArgs.push(...items);
+      return undefined;
+    }
+    case "--read-only": {
+      const items = parseCommaList(value, arg);
+      if (!Array.isArray(items)) {
+        return items;
+      }
+      flags.readOnly.push(...items);
+      return undefined;
+    }
     default:
       return { error: `Unknown option "${arg}".` };
   }
+}
+
+function parseMatchMode(value: string): "exact" | "tools" | { error: string } {
+  if (value === "exact" || value === "tools") {
+    return value;
+  }
+  return { error: `--match must be exact or tools. Received "${value}".` };
+}
+
+function parseCommaList(value: string, flag: string): string[] | { error: string } {
+  const items = value
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  if (items.length === 0) {
+    return { error: `${flag} needs a tool name.` };
+  }
+  return items;
+}
+
+function partitionDiffArgs(argv: readonly string[]): { flags: string[]; files: string[] } | { error: string } {
+  const flags: string[] = [];
+  const files: string[] = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) {
+      continue;
+    }
+    if (arg === "--unordered-reads" || arg === "--no-color" || arg === "--color") {
+      flags.push(arg);
+      continue;
+    }
+    if (arg === "--match" || arg === "--ignore-args" || arg === "--read-only") {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith("-")) {
+        return { error: `${arg} needs a value.` };
+      }
+      flags.push(arg, value);
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      return { error: `Unknown option "${arg}".` };
+    }
+    files.push(arg);
+  }
+  return { flags, files };
 }
 
 function positionals(args: readonly string[]): { values: string[] } | { error: string } {

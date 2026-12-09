@@ -19,7 +19,7 @@ const INTERACTION_KEYS = [
   "match",
   "redactions",
 ];
-const MATCH_KEYS = ["inputHash", "chainHash", "occurrence"];
+const MATCH_KEYS = ["inputHash", "chainHash", "occurrence", "sequence"];
 const TIMING_KEYS = ["offsetMs", "durationMs", "streamChunkOffsetsMs"];
 const SESSION_KEYS = ["id", "protocolVersion"];
 const HTTP_REQUEST_KEYS = ["method", "url", "headers", "body"];
@@ -85,7 +85,7 @@ function printObject(value: object, depth: number): string {
 }
 
 function preferredFor(value: Record<string, unknown>): readonly string[] | undefined {
-  if (value["version"] === 1 && Array.isArray(value["interactions"])) {
+  if ((value["version"] === 1 || value["version"] === 1.1) && Array.isArray(value["interactions"])) {
     return CASSETTE_KEYS;
   }
   if (typeof value["kind"] === "string" && typeof value["seq"] === "number" && isPlainObject(value["match"])) {

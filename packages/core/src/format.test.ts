@@ -35,7 +35,7 @@ describe("cassette format", () => {
 
   it("serializes an empty cassette with version first, stable keys, and a trailing newline", () => {
     expect(serializeCassette(createCassette("empty"))).toBe(`{
-  "version": 1,
+  "version": 1.1,
   "name": "empty",
   "interactions": []
 }
@@ -149,6 +149,16 @@ describe("cassette format", () => {
         }),
       ),
     ).toThrow(/notifications cannot include a response/);
+  });
+
+  it("still verifies a committed version 1 cassette", async () => {
+    const notes = fileURLToPath(
+      new URL("../../../examples/notes-agent/cassettes/read-notes.cassette.json", import.meta.url),
+    );
+    const cassette = await readCassette(notes);
+    expect(cassette.version).toBe(1);
+    expect(cassette.interactions[0]?.match.sequence).toBeUndefined();
+    expect(verifyIntegrity(cassette)).toEqual([]);
   });
 
   it("writes and reads a file, and refuses a tampered body", async () => {

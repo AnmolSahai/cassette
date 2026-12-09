@@ -7,7 +7,11 @@ export const REDACTED = "[REDACTED]";
  */
 export const REDACTED_USERINFO = "REDACTED";
 
-export const CASSETTE_VERSION = 1 as const;
+/** Written by new recordings. Version 1 files still parse. */
+export const CASSETTE_VERSION = 1.1 as const;
+
+/** Linear commit-order chain. No `match.sequence`. */
+export const CASSETTE_VERSION_V1 = 1 as const;
 
 export const CASSETTE_MODES = ["record", "replay-strict", "replay-hybrid"] as const;
 
