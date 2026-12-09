@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 338" role="img" aria-labelledby="faultTitle faultDesc">
+  <title id="faultTitle">Fault injection: write_file returns EACCES and the agent recovers</title>
+  <desc id="faultDesc">Replay with --fault tool:write_file=error:EACCES. Stdout is recovered: write_file denied (EACCES). The fault report lists both write_file calls. Strict replay does not fail.</desc>
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    .sans { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0.75" y="0.75" width="718.5" height="336.5" rx="14" fill="#161412" stroke="#8d7b68" stroke-width="1.5"/>
+  <path d="M14 1.5h692a12.5 12.5 0 0 1 12.5 12.5V44H1.5V14A12.5 12.5 0 0 1 14 1.5z" fill="#231f1c"/>
+  <line x1="1.5" y1="44" x2="718.5" y2="44" stroke="#3a332c" stroke-width="1"/>
+  <circle cx="22" cy="22" r="5.5" fill="#c4553a"/>
+  <circle cx="42" cy="22" r="5.5" fill="#d4a054"/>
+  <circle cx="62" cy="22" r="5.5" fill="#7d8f6a"/>
+  <text x="84" y="27" class="mono" fill="#cbbba6" font-size="13">examples/realistic-suite/recover.ts</text>
+  <text x="698" y="27" class="mono" fill="#8a7b68" font-size="12" text-anchor="end">--fault</text>
+  <text x="28" y="72" class="mono" fill="#e08a4f" font-size="13">node packages/cli/dist/bin.js replay \</text>
+  <text x="28" y="94" class="mono" fill="#9a8b78" font-size="13">    --mcp-config mcp.json \</text>
+  <text x="28" y="116" class="mono" fill="#9a8b78" font-size="13">    --fault tool:write_file=error:EACCES \</text>
+  <text x="28" y="138" class="mono" fill="#9a8b78" font-size="13">    -- node --import tsx recover.ts</text>
+  <text x="28" y="160" class="mono" fill="#f4eee6" font-size="13"></text>
+  <text x="28" y="182" class="mono" fill="#f0c14d" font-size="13">recovered: write_file denied (EACCES)</text>
+  <text x="28" y="204" class="mono" fill="#f4eee6" font-size="13"></text>
+  <text x="28" y="226" class="mono" fill="#9a8b78" font-size="13">FAULTS</text>
+  <text x="28" y="248" class="mono" fill="#9a8b78" font-size="13">  filesystem tool write_file call 1: error EACCES</text>
+  <text x="28" y="270" class="mono" fill="#9a8b78" font-size="13">  filesystem tool write_file call 2: error EACCES</text>
+  <text x="28" y="292" class="mono" fill="#f4eee6" font-size="13">Strict replay did not fail on the recovery path after these faults.</text>
+</svg>

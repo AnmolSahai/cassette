@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 614" role="img" aria-labelledby="diffTitle diffDesc">
+  <title id="diffTitle">cassette diff after the priority-sum prompt change</title>
+  <desc id="diffDesc">CLI diff of priority-sum against priority-sum-revised. The lines are the cassette diff: tool-argument changes, the final line, and the token and cost delta.</desc>
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    .sans { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0.75" y="0.75" width="718.5" height="612.5" rx="14" fill="#f6f1e7" stroke="#e4d8c6" stroke-width="1.5"/>
+  <path d="M14 1.5h692a12.5 12.5 0 0 1 12.5 12.5V44H1.5V14A12.5 12.5 0 0 1 14 1.5z" fill="#efe6d6"/>
+  <line x1="1.5" y1="44" x2="718.5" y2="44" stroke="#e4d8c6" stroke-width="1"/>
+  <circle cx="22" cy="22" r="5.5" fill="#c4553a"/>
+  <circle cx="42" cy="22" r="5.5" fill="#d4a054"/>
+  <circle cx="62" cy="22" r="5.5" fill="#7d8f6a"/>
+  <text x="84" y="27" class="mono" fill="#2a241e" font-size="13">priority-sum to priority-sum-revised</text>
+  <text x="698" y="27" class="mono" fill="#8d7d6c" font-size="12" text-anchor="end">cassette diff</text>
+  <text x="24" y="68" class="mono" fill="#8d7d6c" font-size="12">tool trajectory</text>
+  <text x="24" y="84" class="mono" fill="#8d7d6c" font-size="12">llm</text>
+  <text x="24" y="100" class="mono" fill="#a33b24" font-size="12">  1 - llm read_text_file {"path":"queue/ticket-1842.txt"}</text>
+  <text x="24" y="116" class="mono" fill="#2a241e" font-size="12">    path</text>
+  <text x="24" y="132" class="mono" fill="#a33b24" font-size="12">      - "queue/ticket-1842.txt"</text>
+  <text x="24" y="148" class="mono" fill="#3d6b32" font-size="12">      + "queue/ticket-1901.txt"</text>
+  <text x="24" y="164" class="mono" fill="#3d6b32" font-size="12">  1 + llm read_text_file {"path":"queue/ticket-1901.txt"}</text>
+  <text x="24" y="180" class="mono" fill="#a33b24" font-size="12">  2 - llm get-sum {"a":2,"b":5}</text>
+  <text x="24" y="196" class="mono" fill="#2a241e" font-size="12">    a</text>
+  <text x="24" y="212" class="mono" fill="#a33b24" font-size="12">      - 2</text>
+  <text x="24" y="228" class="mono" fill="#3d6b32" font-size="12">      + 4</text>
+  <text x="24" y="244" class="mono" fill="#2a241e" font-size="12">    b</text>
+  <text x="24" y="260" class="mono" fill="#a33b24" font-size="12">      - 5</text>
+  <text x="24" y="276" class="mono" fill="#3d6b32" font-size="12">      + 1</text>
+  <text x="24" y="292" class="mono" fill="#3d6b32" font-size="12">  2 + llm get-sum {"a":4,"b":1}</text>
+  <text x="24" y="308" class="mono" fill="#a33b24" font-size="12">  3 - llm write_file {"content":"7\n","path":"out/priority-1842.txt"}</text>
+  <text x="24" y="324" class="mono" fill="#2a241e" font-size="12">    content</text>
+  <text x="24" y="340" class="mono" fill="#a33b24" font-size="12">      - "7\n"</text>
+  <text x="24" y="356" class="mono" fill="#3d6b32" font-size="12">      + "5\n"</text>
+  <text x="24" y="372" class="mono" fill="#2a241e" font-size="12">    path</text>
+  <text x="24" y="388" class="mono" fill="#a33b24" font-size="12">      - "out/priority-1842.txt"</text>
+  <text x="24" y="404" class="mono" fill="#3d6b32" font-size="12">      + "out/priority-1901.txt"</text>
+  <text x="24" y="420" class="mono" fill="#3d6b32" font-size="12">  3 + llm write_file {"content":"5\n","path":"out/priority-1901.txt"}</text>
+  <text x="24" y="436" class="mono" fill="#2a241e" font-size="12">  4 same  llm search_nodes {"query":"priority"}</text>
+  <text x="24" y="452" class="mono" fill="#8d7d6c" font-size="12">final state</text>
+  <text x="24" y="468" class="mono" fill="#a33b24" font-size="12">  - FINAL 7</text>
+  <text x="24" y="484" class="mono" fill="#3d6b32" font-size="12">  + FINAL 5</text>
+  <text x="24" y="500" class="mono" fill="#8d7d6c" font-size="12">tokens</text>
+  <text x="24" y="516" class="mono" fill="#2a241e" font-size="12">  input  1695 -&gt; 1698  (+3)</text>
+  <text x="24" y="532" class="mono" fill="#2a241e" font-size="12">  output 99 -&gt; 99  (0)</text>
+  <text x="24" y="548" class="mono" fill="#8d7d6c" font-size="12">cost</text>
+  <text x="24" y="564" class="mono" fill="#2a241e" font-size="12">  $0.000314 -&gt; $0.000314  ($0.000000)</text>
+  <text x="24" y="580" class="mono" fill="#2a241e" font-size="12">different: 6 tool steps, final state</text>
+</svg>

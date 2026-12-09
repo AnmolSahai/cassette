@@ -20,6 +20,29 @@
 
 Cassette records an AI agent run — LLM calls to Anthropic or OpenAI, and MCP tool calls — into one redacted `.cassette.json`, then plays that file back without the network.
 
+## A ten-case suite
+
+[`examples/realistic-suite`](examples/realistic-suite/README.md) is a support-ops agent. It loads the filesystem, memory, and everything reference servers from one `mcp.json`. Ten Vitest cases call `claude-haiku-4-5` or `gpt-4o-mini`. `triage-login` is the long one: 12 tool calls, including two reads in a single model response. The other nine are shorter tasks on the same three servers.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/realistic-suite-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/realistic-suite-light.svg" />
+    <img alt="Ten cases. Live run 1 was 51483 ms and $0.083478. Strict Vitest replay was 2239 ms and $0." src="assets/realistic-suite-light.svg" width="720" />
+  </picture>
+</p>
+
+Measured on GitHub Actions in [run 48231222913](https://github.com/AnmolSahai/cassette/actions/runs/48231222913). Dollars are list price from the token counts in the cassettes: Haiku 4.5 at $1 / $5 per million input / output tokens, gpt-4o-mini at $0.15 / $0.60, and $0.075 per million cached input. Strict replay spends $0.
+
+| | Live, run 1 | Strict replay |
+| --- | --- | --- |
+| Wall clock | 51,483 ms | 2,239 ms in Vitest |
+| Cost | $0.083478 | $0 |
+
+The same ten cases were recorded three times. Wall clocks were 51,483 ms, 49,158 ms, and 49,672 ms. Against the first recording, 7 of 20 comparisons had a different tool trajectory (4 cases) and 1 of 20 had a different final answer (`urgent-ticket` once replied `FINAL ticket-1904` instead of `FINAL 1842`). Thirty strict replays differed 0 times. The job also recorded a second `priority-sum` prompt so `cassette diff` had a real divergence. Three recordings plus that extra cassette cost **$0.254268**.
+
+The notes agent further down is the offline path you can run without a key. Its fixtures sleep. This suite does not.
+
 ## Why
 
 A test that calls a live model can take a different path each time. It spends money, it waits on the network, and it can change a real system. Cassette records that run once. Strict replay serves the recorded response for each request. Identical requests still come back in the order they were recorded. A different request fails the run.
@@ -28,11 +51,13 @@ A test that calls a live model can take a different path each time. It spends mo
 | --- | --- | --- |
 | Determinism | The model can pick another tool, or another sentence | Strict replay returns the recorded response for that request |
 | Cost | You pay for every token | Strict replay spends $0 |
-| Speed | Seconds, plus the model | Tens of milliseconds in Vitest. About a second from the CLI, because the process still starts |
+| Speed | Seconds, plus the model | 2,239 ms for the ten-case suite in Vitest. The notes test was 53 ms. About a second from the CLI, because the process still starts |
 | Side effects | Tools hit real systems | Nothing upstream is called |
 | Offline and CI | Needs a network and API keys | Runs with the network off, and with no API key |
 
 Strict replay is the default. Hybrid replay is the other mode: tools come from the file, the model is called live, and the run fails if the tool trajectory or the final state changed. Hybrid still costs money.
+
+HTTP recorders such as Polly.js, nock, and vcrpy store an HTTP exchange. They do not keep an MCP session, they do not sit on stdio, and they do not have a hybrid mode, a tool fault that leaves the file alone, or a diff of the tool trajectory. Cassette does those four, in the same `.cassette.json`.
 
 ## Who it's for
 
@@ -100,7 +125,9 @@ pnpm install && pnpm demo
 
 </details>
 
-## Record, then replay
+## Try the notes agent
+
+The suite above needs a recorded cassette from Actions. This one does not. `pnpm demo` uses local fixtures that sleep 300 ms, and it needs no API key.
 
 <p align="center">
   <img alt="Terminal from pnpm demo. Live wall clock 1286ms, replay wall clock 12ms." src="assets/demo-terminal.svg" width="720" />
@@ -190,18 +217,42 @@ npx agent-cassette replay \
 
 `@<n>` limits the fault to the nth call of that tool, or the nth LLM call. `server:<name>:` limits it to one session. Repeat `--fault` for several specs. `withCassette` takes the same strings as `faults`. `run_cassette` takes them as `fault`.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/fault-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/fault-light.svg" />
+    <img alt="Replay with --fault tool:write_file=error:EACCES. The agent prints recovered: write_file denied (EACCES)." src="assets/fault-light.svg" width="720" />
+  </picture>
+</p>
+
+That frame is a replay of [`examples/realistic-suite/recover.ts`](examples/realistic-suite/recover.ts). Both `write_file` calls came back `EACCES`. The process printed `recovered: write_file denied (EACCES)` and exited 0. The cassette file was not rewritten.
+
 The replay summary lists every fault that fired:
 
 ```text
 FAULTS
-  tool write_file call 1: error EACCES
-  tool write_file call 2: error EACCES
+  filesystem tool write_file call 1: error EACCES
+  filesystem tool write_file call 2: error EACCES
 Strict replay did not fail on the recovery path after these faults.
 ```
 
 A faulted tool makes the agent take a different path. Strict replay matches the call from the pool first, then applies the fault. Later calls that no longer match are still answered, instead of exiting 1. That is what lets a test assert that the agent retried or recovered. A fault run is usually paired with hybrid mode, so a live model can choose the recovery, or with an assertion on the agent's behavior. Hybrid still prints the trajectory diff. With a fault injected, that diff is informational and does not by itself fail the run. Latency does not open that recovery path: the recorded bytes still have to match.
 
 [`examples/multi-mcp/recover.ts`](examples/multi-mcp/recover.ts) calls `write_file`, and on `EACCES` tries a fallback path once. The test records a successful write, replays with `--fault tool:write_file=error:EACCES`, and expects `recovered: write_file denied (EACCES)` while the write server stays stopped.
+
+## See what changed (diff)
+
+`cassette diff` compares two cassettes: the tool trajectory, the final answer, and, when the model is one with a known list price, the token and cost delta.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/diff-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/diff-light.svg" />
+    <img alt="cassette diff of priority-sum and priority-sum-revised. Paths, get-sum arguments, and the final line differ. Input tokens 1695 to 1698. Cost stays $0.000314." src="assets/diff-light.svg" width="720" />
+  </picture>
+</p>
+
+The two files are from the same suite run. `priority-sum` reads ticket 1842 and writes `7`. `priority-sum-revised` reads ticket 1901 and writes `5`. The CLI reported 6 tool steps and the final state. Input tokens moved from 1,695 to 1,698. Output stayed at 99. Cost stayed `$0.000314`. The full text is [`examples/realistic-suite/results/prompt-diff.txt`](examples/realistic-suite/results/prompt-diff.txt).
 
 ## Benchmarks
 
@@ -215,7 +266,9 @@ Five real TypeScript agents were recorded against the official MCP reference ser
 | `http-memory` | Anthropic SDK, streamable HTTP | exact | exact |
 | `sequential-sdk` | Anthropic SDK, sequential thinking | exact | exact |
 
-The five recordings cost $0.015893. Record plus hybrid on that workflow cost $0.030678, about three cents. Strict replay spends $0. Whole-process replay was 0.9 s to 1.8 s, against 2.7 s to 3.9 s live. That clock includes starting Node. The Vitest adapter is the path that finishes in tens of milliseconds.
+The five recordings cost $0.015893. Record plus hybrid on that workflow cost $0.030678, about three cents. Strict replay spends $0. Whole-process replay was 0.9 s to 1.8 s, against 2.7 s to 3.9 s live. That clock includes starting Node.
+
+The ten-case suite above is the longer measurement: 51,483 ms and $0.083478 live, 2,239 ms and $0 in Vitest. Per case that replay was 165 ms to 346 ms, because each case still opens three MCP sessions. The notes test, one session and two calls, was 53 ms.
 
 ## For AI coding agents
 
@@ -281,7 +334,7 @@ It is not a DLP system. Prompts, tool arguments, and model output are stored as 
 <details>
 <summary>Limitations</summary>
 
-- CLI replay includes process startup. The benchmark agents took 0.9 s to 1.8 s. The in-process demo was 12 ms. The notes Vitest replay was 53 ms.
+- CLI replay includes process startup. The benchmark agents took 0.9 s to 1.8 s. The in-process demo was 12 ms. The notes Vitest replay was 53 ms. The ten-case suite replayed in 2,239 ms in Vitest, 165 ms to 346 ms per case.
 - Hybrid calls the model again. It can miss. On the benchmark run linked above it matched 4 of 5. `--match tools`, `--ignore-args`, and `--unordered-reads` loosen that comparison. Strict replay stays exact.
 - A long-lived Streamable HTTP GET is not resumed with `Last-Event-ID`. Events are sent again from the file.
 - The npm packages are 0.1.0 and are not published yet. `npx agent-cassette` resolves after the Release workflow runs.

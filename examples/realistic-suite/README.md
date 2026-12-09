@@ -2,7 +2,9 @@
 
 Ten tasks for one agent. It loads filesystem, memory, and everything from `mcp.json` through Cassette's `--mcp-config`, then calls `claude-haiku-4-5` or `gpt-4o-mini`. `triage-login` is the long run: a runbook of filesystem reads, a memory write, a sum, and a note, with two reads requested in one turn. The other nine tasks are shorter and use a different slice of the same servers.
 
-Strict replay of the committed cassettes needs no API key. The reference servers are not started on replay. Live recording happens in [`.github/workflows/benchmarks.yml`](../../.github/workflows/benchmarks.yml) (`realistic-suite`), which is the only place the keys are used. That job records the suite three times, writes `results/live.json`, and diffs `priority-sum` against `priority-sum-revised`.
+Strict replay of the committed cassettes needs no API key. The reference servers are not started on replay. `pnpm test` replays all ten cases.
+
+Live numbers are from [benchmark run 48231222913](https://github.com/AnmolSahai/cassette/actions/runs/48231222913). Run 1 was 51,483 ms and $0.083478. Strict Vitest replay was 2,239 ms and $0. Three live runs: tool trajectories differed in 7 of 20 comparisons, answers in 1 of 20, replay in 0 of 30. The job, three recordings plus the prompt-change cassette, cost $0.254268. Rows are `results/live.json`.
 
 `recover.ts` writes `out/note.txt`. On `EACCES` it tries `out/note.txt.bak` once.
 

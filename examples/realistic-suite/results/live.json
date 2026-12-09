@@ -1,0 +1,464 @@
+{
+  "generatedAt": "2026-12-09T04:51:13.809Z",
+  "liveRuns": 3,
+  "cases": [
+    {
+      "id": "triage-login",
+      "title": "Triage the Northwind login ticket",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "liveWallMs": 11173,
+      "toolCalls": 12,
+      "llmCalls": 12,
+      "inputTokens": 38054,
+      "outputTokens": 858,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.042344,
+      "priceKnown": true,
+      "answer": "FINAL 1842 Northwind 7",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "triage-billing",
+      "title": "Triage the Brightleaf billing ticket",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "liveWallMs": 7975,
+      "toolCalls": 8,
+      "llmCalls": 4,
+      "inputTokens": 1536,
+      "outputTokens": 249,
+      "cacheReadTokens": 3712,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.000658,
+      "priceKnown": true,
+      "answer": "FINAL 1901 Brightleaf 5",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "queue-list",
+      "title": "Read the whole queue",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "liveWallMs": 5035,
+      "toolCalls": 6,
+      "llmCalls": 5,
+      "inputTokens": 9549,
+      "outputTokens": 363,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.011364,
+      "priceKnown": true,
+      "answer": "FINAL 3",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "remember-northwind",
+      "title": "Remember the Northwind account",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "liveWallMs": 3857,
+      "toolCalls": 5,
+      "llmCalls": 3,
+      "inputTokens": 2175,
+      "outputTokens": 118,
+      "cacheReadTokens": 1152,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.000483,
+      "priceKnown": true,
+      "answer": "FINAL Northwind team",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "playbook-read",
+      "title": "Open the login playbook",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "liveWallMs": 2454,
+      "toolCalls": 4,
+      "llmCalls": 2,
+      "inputTokens": 3407,
+      "outputTokens": 184,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.004327,
+      "priceKnown": true,
+      "answer": "FINAL Login",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "priority-sum",
+      "title": "Sum ticket 1842's priority numbers",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "liveWallMs": 2145,
+      "toolCalls": 4,
+      "llmCalls": 2,
+      "inputTokens": 1695,
+      "outputTokens": 99,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.000314,
+      "priceKnown": true,
+      "answer": "FINAL 7",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "handoff-note",
+      "title": "Write the outage handoff",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "liveWallMs": 4899,
+      "toolCalls": 5,
+      "llmCalls": 5,
+      "inputTokens": 9371,
+      "outputTokens": 395,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.011346,
+      "priceKnown": true,
+      "answer": "FINAL 1904 on-call",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "relate-accounts",
+      "title": "Link Northwind and Brightleaf",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "liveWallMs": 5399,
+      "toolCalls": 6,
+      "llmCalls": 6,
+      "inputTokens": 3429,
+      "outputTokens": 162,
+      "cacheReadTokens": 3456,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.000871,
+      "priceKnown": true,
+      "answer": "FINAL Northwind Brightleaf",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "file-sizes",
+      "title": "Report two ticket file sizes",
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "liveWallMs": 4619,
+      "toolCalls": 5,
+      "llmCalls": 5,
+      "inputTokens": 9549,
+      "outputTokens": 328,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.011189,
+      "priceKnown": true,
+      "answer": "FINAL 91 93",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    },
+    {
+      "id": "urgent-ticket",
+      "title": "Pick the most urgent ticket",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "liveWallMs": 3927,
+      "toolCalls": 6,
+      "llmCalls": 4,
+      "inputTokens": 3244,
+      "outputTokens": 159,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.000582,
+      "priceKnown": true,
+      "answer": "FINAL 1842",
+      "parallel": true,
+      "sessions": [
+        "filesystem",
+        "memory",
+        "everything"
+      ]
+    }
+  ],
+  "laterRuns": [
+    {
+      "id": "triage-login",
+      "run": 2,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 10790,
+      "answer": "FINAL 1842 Northwind 7"
+    },
+    {
+      "id": "triage-billing",
+      "run": 2,
+      "sameTools": false,
+      "sameFinalState": true,
+      "liveWallMs": 5882,
+      "answer": "FINAL 1901 Brightleaf 5"
+    },
+    {
+      "id": "queue-list",
+      "run": 2,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 4793,
+      "answer": "FINAL 3"
+    },
+    {
+      "id": "remember-northwind",
+      "run": 2,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 3262,
+      "answer": "FINAL Northwind team"
+    },
+    {
+      "id": "playbook-read",
+      "run": 2,
+      "sameTools": false,
+      "sameFinalState": true,
+      "liveWallMs": 2398,
+      "answer": "FINAL Login"
+    },
+    {
+      "id": "priority-sum",
+      "run": 2,
+      "sameTools": false,
+      "sameFinalState": true,
+      "liveWallMs": 2156,
+      "answer": "FINAL 7"
+    },
+    {
+      "id": "handoff-note",
+      "run": 2,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 4957,
+      "answer": "FINAL 1904 on-call"
+    },
+    {
+      "id": "relate-accounts",
+      "run": 2,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 6410,
+      "answer": "FINAL Northwind Brightleaf"
+    },
+    {
+      "id": "file-sizes",
+      "run": 2,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 4745,
+      "answer": "FINAL 91 93"
+    },
+    {
+      "id": "urgent-ticket",
+      "run": 2,
+      "sameTools": false,
+      "sameFinalState": false,
+      "liveWallMs": 3765,
+      "answer": "FINAL ticket-1904"
+    },
+    {
+      "id": "triage-login",
+      "run": 3,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 10424,
+      "answer": "FINAL 1842 Northwind 7"
+    },
+    {
+      "id": "triage-billing",
+      "run": 3,
+      "sameTools": false,
+      "sameFinalState": true,
+      "liveWallMs": 6625,
+      "answer": "FINAL 1901 Brightleaf 5"
+    },
+    {
+      "id": "queue-list",
+      "run": 3,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 4908,
+      "answer": "FINAL 3"
+    },
+    {
+      "id": "remember-northwind",
+      "run": 3,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 3007,
+      "answer": "FINAL Northwind team"
+    },
+    {
+      "id": "playbook-read",
+      "run": 3,
+      "sameTools": false,
+      "sameFinalState": true,
+      "liveWallMs": 3567,
+      "answer": "FINAL Login"
+    },
+    {
+      "id": "priority-sum",
+      "run": 3,
+      "sameTools": false,
+      "sameFinalState": true,
+      "liveWallMs": 2544,
+      "answer": "FINAL 7"
+    },
+    {
+      "id": "handoff-note",
+      "run": 3,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 4889,
+      "answer": "FINAL 1904 on-call"
+    },
+    {
+      "id": "relate-accounts",
+      "run": 3,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 5268,
+      "answer": "FINAL Northwind Brightleaf"
+    },
+    {
+      "id": "file-sizes",
+      "run": 3,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 4565,
+      "answer": "FINAL 91 93"
+    },
+    {
+      "id": "urgent-ticket",
+      "run": 3,
+      "sameTools": true,
+      "sameFinalState": true,
+      "liveWallMs": 3875,
+      "answer": "FINAL 1842"
+    }
+  ],
+  "promptChange": {
+    "id": "priority-sum-revised",
+    "model": "gpt-4o-mini",
+    "estimatedUsd": 0.000314,
+    "inputTokens": 1698,
+    "outputTokens": 99,
+    "toolCalls": 4,
+    "answer": "FINAL 5",
+    "diffFile": "examples/realistic-suite/results/prompt-diff.txt"
+  },
+  "replay": {
+    "wallMs": 2239,
+    "cases": [
+      {
+        "id": "triage-login",
+        "replayMs": 346
+      },
+      {
+        "id": "triage-billing",
+        "replayMs": 265
+      },
+      {
+        "id": "queue-list",
+        "replayMs": 214
+      },
+      {
+        "id": "remember-northwind",
+        "replayMs": 213
+      },
+      {
+        "id": "playbook-read",
+        "replayMs": 202
+      },
+      {
+        "id": "priority-sum",
+        "replayMs": 165
+      },
+      {
+        "id": "handoff-note",
+        "replayMs": 208
+      },
+      {
+        "id": "relate-accounts",
+        "replayMs": 219
+      },
+      {
+        "id": "file-sizes",
+        "replayMs": 203
+      },
+      {
+        "id": "urgent-ticket",
+        "replayMs": 204
+      }
+    ]
+  },
+  "totals": {
+    "cases": 10,
+    "liveWallMsRun1": 51483,
+    "liveWallMsRuns": [
+      51483,
+      49158,
+      49672
+    ],
+    "recordedCostUsdRun1": 0.083478,
+    "promptChangeUsd": 0.000314,
+    "totalLiveSpendUsd": 0.254268,
+    "replayWallMs": 2239,
+    "replayUsd": 0,
+    "trajectoryDifferences": 7,
+    "answerDifferences": 1,
+    "casesWithTrajectoryDifference": 4,
+    "casesWithAnswerDifference": 1,
+    "comparisons": 20,
+    "replayPasses": 30,
+    "replayDifferences": 0
+  }
+}

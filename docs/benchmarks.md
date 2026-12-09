@@ -35,6 +35,29 @@ Measured on `gpt-4o-mini` in [benchmark run 48227930355](https://github.com/Anmo
 
 The recording's upstream time was 2.6s. Strict replay spends $0. Hybrid called `gpt-4o-mini` again and matched the tool trajectory and `FINAL alpha beta`, at the same $0.000156. Record plus hybrid was **$0.000312**. No cache tokens were reported. The same run's proxy live tests (chat, responses, streaming, tools, the fetch interceptor, the CLI, and the Vercel AI SDK) used 244 input tokens and 72 output tokens, about **$0.000080**.
 
+## Realistic suite
+
+[`examples/realistic-suite`](../examples/realistic-suite/README.md) is ten Vitest cases on one agent. Each case uses filesystem, memory, and everything through `--mcp-config`. Five call `claude-haiku-4-5`. Five call `gpt-4o-mini`. `triage-login` made 12 tool calls, two of them in one model response. Prices are the same list prices as the tables above. OpenAI cached input is priced at $0.075 / MTok and is not included in the uncached input total.
+
+Measured in [run 48231222913](https://github.com/AnmolSahai/cassette/actions/runs/48231222913). The cassettes are `examples/realistic-suite/cassettes/`. The raw rows are `examples/realistic-suite/results/live.json`. Auth headers are `[REDACTED]`.
+
+| | Live, run 1 | Strict replay, Vitest |
+| --- | --- | --- |
+| Wall clock | 51,483 ms | 2,239 ms |
+| Cost | $0.083478 | $0 |
+
+The job recorded the ten cases three times, then one extra `priority-sum` prompt for `cassette diff`.
+
+| Live run | Wall clock |
+| --- | --- |
+| 1 | 51,483 ms |
+| 2 | 49,158 ms |
+| 3 | 49,672 ms |
+
+Runs 2 and 3 were compared with the first recording. 20 comparisons. Tool trajectories differed in 7 (`triage-billing`, `playbook-read`, and `priority-sum` on both later runs, and `urgent-ticket` on run 2). Final answers differed in 1: run 2 of `urgent-ticket` replied `FINAL ticket-1904` instead of `FINAL 1842`. Strict replay of the first recording, 30 passes, differed 0 times. Per-case Vitest replay was 165 ms to 346 ms.
+
+Three recordings plus the prompt-change cassette cost **$0.254268**. The prompt change itself was $0.000314, the same as the original `priority-sum` recording. Its diff moved input tokens from 1,695 to 1,698 and left output at 99, so the list-price delta was $0.000000. The diff text is `examples/realistic-suite/results/prompt-diff.txt`.
+
 ## Scenarios
 
 | Id | Agent | MCP server | What it does |
