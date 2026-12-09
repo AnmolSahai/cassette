@@ -1,14 +1,36 @@
 {
-  "name": "cassette-mcp-server",
-  "version": "0.0.0",
-  "private": true,
+  "name": "agent-cassette-mcp-server",
+  "version": "0.1.0",
   "description": "MCP server that lets coding agents record, replay, inspect, and diff Cassette files",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnmolSahai/cassette.git",
+    "directory": "packages/mcp-server"
+  },
+  "homepage": "https://github.com/AnmolSahai/cassette#readme",
+  "bugs": {
+    "url": "https://github.com/AnmolSahai/cassette/issues"
+  },
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "testing",
+    "record-replay",
+    "vcr",
+    "llm",
+    "anthropic",
+    "vitest"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
+    "agent-cassette-mcp-server": "./dist/bin.js",
     "cassette-mcp-server": "./dist/bin.js"
   },
   "exports": {
@@ -19,11 +41,15 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "cassette-cli": "workspace:*",
-    "cassette-core": "workspace:*",
+    "agent-cassette": "workspace:*",
+    "agent-cassette-core": "workspace:*",
     "zod": "^3.25.76"
   }
 }

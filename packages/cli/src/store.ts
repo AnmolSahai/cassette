@@ -4,7 +4,7 @@ import {
   type Cassette,
   type CassetteMode,
   type McpTransport,
-} from "cassette-core";
+} from "agent-cassette-core";
 
 import { diffTrajectories, trajectoryOf } from "./trajectory.js";
 
@@ -82,8 +82,8 @@ export function cassetteForRecord(input: {
 }): Cassette {
   return createCassette(input.name, {
     meta: {
-      generator: "cassette-cli@0.0.0",
-      description: input.description ?? "Recorded by cassette-cli",
+      generator: "agent-cassette@0.1.0",
+      description: input.description ?? "Recorded by agent-cassette",
       openaiUpstream: input.openaiUpstream,
       anthropicUpstream: input.anthropicUpstream,
       ...(input.mcpUpstream !== undefined ? { mcpUpstream: input.mcpUpstream } : {}),

@@ -21,4 +21,4 @@ What the audience should see:
 - `time` reports about one second of real time, against 3.4s live. The model time in the cassette is 2.2s; replay still pays for starting Node and the MCP handshake.
 - Nothing is contacted at `api.anthropic.com`. The dummy key is only a local header.
 
-`pnpm build` once so `packages/cli/dist/bin.js` exists. `http-memory` is the fastest replay in the table (0.9s) if the demo should show streamable HTTP instead.
+`pnpm build` once so `packages/cli/dist/bin.js` exists. The published equivalent is `npx agent-cassette replay --cassette benchmarks/cassettes/sequential-sdk.cassette.json -- node --import tsx benchmarks/src/agents/sequential-sdk.ts`. `http-memory` is the fastest replay in the table (0.9s) if the demo should show streamable HTTP instead.

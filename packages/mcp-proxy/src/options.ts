@@ -1,6 +1,6 @@
 import type { Readable, Writable } from "node:stream";
 
-import type { Cassette, CassetteMode, CassetteSink, McpTransport, RedactionRule } from "cassette-core";
+import type { Cassette, CassetteMode, CassetteSink, McpTransport, RedactionRule } from "agent-cassette-core";
 
 /** Path the streamable HTTP proxy serves when `path` is omitted. */
 export const MCP_PROXY_PATH = "/mcp";

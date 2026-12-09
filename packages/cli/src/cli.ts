@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import path from "node:path";
-import { readCassette, type CassetteMode, type McpTransport } from "cassette-core";
+import { readCassette, type CassetteMode, type McpTransport } from "agent-cassette-core";
 
 import { childEnv, describeMode, modeFromEnv, parseCassetteMode } from "./env.js";
 import { resolveCassettePath } from "./paths.js";
@@ -23,6 +23,8 @@ export interface CliOptions {
 }
 
 const HELP = `cassette — record and replay AI agent runs
+
+The npm package is agent-cassette. cassette and agent-cassette are the same command.
 
 Usage:
   cassette record [options] -- <command> [args...]
@@ -50,7 +52,7 @@ Options:
   --mcp-upstream <url>      Upstream MCP HTTP endpoint used while recording.
   --description <text>      Stored in the cassette meta when recording.
   --llm-preload             Record LLM calls with the fetch preload instead of
-                            OPENAI_BASE_URL. The child must be Node. Build first.
+                            OPENAI_BASE_URL. The child must be Node.
 
 The child receives CASSETTE_MODE, CASSETTE_PATH, CASSETTE_LLM_BASE_URL,
 OPENAI_BASE_URL, ANTHROPIC_BASE_URL, CASSETTE_MCP_TRANSPORT, and either

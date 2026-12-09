@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { readCassette } from "cassette-core";
-import { trajectoryOf } from "cassette-cli";
+import { readCassette } from "agent-cassette-core";
+import { trajectoryOf } from "agent-cassette";
 
 export interface ScaffoldInput {
   cassette: string;
@@ -93,7 +93,7 @@ function renderTest(input: {
   const imports = [
     ...(input.zeroConfig ? [] : ['import { fileURLToPath } from "node:url";']),
     'import { expect, test } from "vitest";',
-    'import { withCassette } from "cassette-vitest";',
+    'import { withCassette } from "agent-cassette-vitest";',
     `import { ${input.exportName} } from ${JSON.stringify(input.agentModule)};`,
   ];
   const options = input.zeroConfig

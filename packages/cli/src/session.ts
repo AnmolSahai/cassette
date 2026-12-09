@@ -11,7 +11,7 @@ import {
   type CassetteSink,
   type McpTransport,
   type RedactionRule,
-} from "cassette-core";
+} from "agent-cassette-core";
 
 import { proxyEnv } from "./env.js";
 import { stripOrigin } from "./http.js";

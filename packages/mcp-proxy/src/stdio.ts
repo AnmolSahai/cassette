@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import type { Readable, Writable } from "node:stream";
 
-import type { McpTransport } from "cassette-core";
+import type { McpTransport } from "agent-cassette-core";
 
 import { McpProxyError } from "./errors.js";
 import { createLineReader } from "./lines.js";

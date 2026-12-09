@@ -2,13 +2,13 @@
 
 > Record an AI agent run (LLM HTTP and MCP JSON-RPC) into one .cassette.json file and replay it offline. Strict replay needs no API key. The Vitest integration is withCassette() and stays under ten lines with zero config.
 
-Cassette is a local Node 20 tool in this repo. Build with `pnpm install` and `pnpm build`. The CLI binary is `cassette` (`packages/cli/dist/bin.js`, npm name `cassette-cli`). The MCP server is `node packages/mcp-server/dist/bin.js` (npm name `cassette-mcp-server`).
+Install with `npm install --save-dev agent-cassette agent-cassette-vitest` on Node 20. The CLI is `npx agent-cassette` (`cassette` is the same binary). The MCP server is `npx -y agent-cassette-mcp-server`. In this repo, before the first publish, `pnpm install && pnpm build`, then `node packages/cli/dist/bin.js` and `node packages/mcp-server/dist/bin.js`.
 
 ## Quickstart
 
 ```ts
 import { expect, test } from "vitest";
-import { withCassette } from "cassette-vitest";
+import { withCassette } from "agent-cassette-vitest";
 import { runAgent } from "./agent.js";
 
 test("reads a file", async () => {

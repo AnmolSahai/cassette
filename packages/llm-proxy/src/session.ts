@@ -28,7 +28,7 @@ import {
   type Provider,
   type RedactionRule,
   type Timing,
-} from "cassette-core"
+} from "agent-cassette-core"
 
 import { runAsUpstream } from "./als.js"
 import { assertNever } from "./assertNever.js"
@@ -46,7 +46,7 @@ import {
 } from "./providers.js"
 import { splitSseEvents } from "./sse.js"
 
-const GENERATOR = "cassette-llm-proxy@0.0.0"
+const GENERATOR = "agent-cassette-llm-proxy@0.1.0"
 const DEFAULT_TIMEOUT_MS = 120_000
 const DEFAULT_MAX_BODY_BYTES = 32 * 1024 * 1024
 
@@ -551,7 +551,7 @@ function providerOf(url: string): KnownProvider | undefined {
 }
 
 function unsupportedMessage(method: string, url: string): string {
-  return `cassette-llm-proxy does not handle ${method} ${url}. Supported paths: ${SUPPORTED_LLM_PATHS.join(", ")}.`
+  return `agent-cassette-llm-proxy does not handle ${method} ${url}. Supported paths: ${SUPPORTED_LLM_PATHS.join(", ")}.`
 }
 
 function classifyFetchError(err: unknown, timeout: AbortSignal, cancel: AbortSignal): InteractionError {

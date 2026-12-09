@@ -1,0 +1,69 @@
+name: Release
+
+# Manual only. The default is a dry run, so opening this workflow does not publish.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Pass --dry-run and do not upload packages
+        required: false
+        type: boolean
+        default: true
+
+# Provenance needs id-token. contents stays read so this workflow cannot push.
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: build, test, publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Test
+        run: pnpm test
+
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          # npm and pnpm expand NODE_AUTH_TOKEN from the environment.
+          # The secret is not written into this file and is not printed.
+          printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > .npmrc
+          # pnpm publish -r walks the workspace in dependency order and skips
+          # private packages (the repo root and benchmarks).
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            pnpm publish -r --access public --no-git-checks --provenance --dry-run
+          else
+            pnpm publish -r --access public --no-git-checks --provenance
+          fi

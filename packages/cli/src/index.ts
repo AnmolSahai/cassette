@@ -1,5 +1,5 @@
-export { CASSETTE_MODES } from "cassette-core";
-export type { CassetteMode } from "cassette-core";
+export { CASSETTE_MODES } from "agent-cassette-core";
+export type { CassetteMode } from "agent-cassette-core";
 
 export { resolveCassettePath } from "./paths.js";
 export { runCli } from "./cli.js";

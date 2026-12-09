@@ -1,6 +1,10 @@
-# cassette-llm-proxy
+# agent-cassette-llm-proxy
 
-Record and replay LLM HTTP calls for [Cassette](../../README.md). This package owns the OpenAI and Anthropic wire format: the local proxy, the in-process fetch interceptor, SSE assembly, and upstream forwarding. Matching, hashing, and redaction stay in `cassette-core`.
+```bash
+npm install agent-cassette-llm-proxy
+```
+
+Record and replay LLM HTTP calls for [Cassette](../../README.md). This package owns the OpenAI and Anthropic wire format: the local proxy, the in-process fetch interceptor, SSE assembly, and upstream forwarding. Matching, hashing, and redaction stay in `agent-cassette-core`.
 
 Supported calls:
 
@@ -13,7 +17,7 @@ Other URLs are not LLM frames. The proxy returns 404. The interceptor and undici
 
 ## Modes
 
-`mode` is a `CassetteMode` from `cassette-core`.
+`mode` is a `CassetteMode` from `agent-cassette-core`.
 
 | Mode | LLM behavior |
 | --- | --- |
@@ -39,7 +43,7 @@ Requests are passed to `recordInteraction` and `assertMatch` raw:
 Point the SDK base URL at the proxy. OpenAI's base URL includes `/v1`. Anthropic's does not.
 
 ```ts
-import { startLlmProxy } from "cassette-llm-proxy"
+import { startLlmProxy } from "agent-cassette-llm-proxy"
 
 const proxy = await startLlmProxy({
   cassettePath: "run.cassette.json",
@@ -61,7 +65,7 @@ await proxy.close()
 For agents that call `fetch("https://api.openai.com/...")` directly:
 
 ```ts
-import { createLlmSession, installLlmFetchInterceptor } from "cassette-llm-proxy"
+import { createLlmSession, installLlmFetchInterceptor } from "agent-cassette-llm-proxy"
 
 const session = await createLlmSession({
   cassettePath: "run.cassette.json",
@@ -83,7 +87,7 @@ Use this when the client takes an undici dispatcher (`undici.fetch`, `undici.req
 
 ```ts
 import { fetch as undiciFetch } from "undici"
-import { createLlmDispatcher, createLlmSession } from "cassette-llm-proxy"
+import { createLlmDispatcher, createLlmSession } from "agent-cassette-llm-proxy"
 
 const session = await createLlmSession({ cassettePath: "run.cassette.json", mode: "record" })
 const dispatcher = createLlmDispatcher(session)
@@ -101,7 +105,7 @@ await session.close()
 ```ts
 import { createRequire } from "node:module"
 import { spawn } from "node:child_process"
-import { LLM_PRELOAD_SPECIFIER, llmPreloadEnv } from "cassette-llm-proxy"
+import { LLM_PRELOAD_SPECIFIER, llmPreloadEnv } from "agent-cassette-llm-proxy"
 
 const require = createRequire(import.meta.url)
 const preload = require.resolve(LLM_PRELOAD_SPECIFIER)
@@ -119,7 +123,7 @@ spawn(process.execPath, ["--import", preload, "agent.js"], {
 })
 ```
 
-The preload reads `CASSETTE_PATH`, `CASSETTE_MODE` (`record` when unset), `CASSETTE_RECORD_TO`, `CASSETTE_UPSTREAM_OPENAI`, `CASSETTE_UPSTREAM_ANTHROPIC`, `CASSETTE_NAME`, `CASSETTE_RECORDED_AT`, `CASSETTE_PRESERVE_TIMING` (`1` or `true`), and `CASSETTE_TIMEOUT_MS`. It flushes on `beforeExit`. Calls are also written as each response completes. Build the package first so `cassette-llm-proxy/preload` resolves to `dist/preload.js`.
+The preload reads `CASSETTE_PATH`, `CASSETTE_MODE` (`record` when unset), `CASSETTE_RECORD_TO`, `CASSETTE_UPSTREAM_OPENAI`, `CASSETTE_UPSTREAM_ANTHROPIC`, `CASSETTE_NAME`, `CASSETTE_RECORDED_AT`, `CASSETTE_PRESERVE_TIMING` (`1` or `true`), and `CASSETTE_TIMEOUT_MS`. It flushes on `beforeExit`. Calls are also written as each response completes. Build the package first so `agent-cassette-llm-proxy/preload` resolves to `dist/preload.js`.
 
 Use the proxy or the preload, not both, for a single client. A client whose base URL is already the proxy is recorded by whichever layer sees the request first.
 
@@ -137,13 +141,13 @@ Use the proxy or the preload, not both, for a single client. A client whose base
 | `createLlmDispatcher(session, { fallback? })` | undici `Dispatcher`. |
 | `llmPreloadEnv(options)` | Env block for a child process. |
 | `installLlmPreloadFromEnv(env)` | Same install the preload entry runs. |
-| `LLM_PRELOAD_SPECIFIER` | `"cassette-llm-proxy/preload"`. |
+| `LLM_PRELOAD_SPECIFIER` | `"agent-cassette-llm-proxy/preload"`. |
 | `isLlmRequestUrl(url)` | Path check, no session required. |
 | `LlmProxyError` | Proxy failures (`statusCode` is the HTTP status). Mismatches stay `CassetteMismatchError`. |
 
 `LlmSessionOptions` fields: `mode`, `cassettePath`, `recordTo`, `upstreams`, `recordOrigins`, `rules`, `name`, `recordedAt`, `meta`, `preserveTiming`, `timeoutMs` (default 120000), `maxBodyBytes` (default 32 MiB), `sessionId`, `upstreamFetch`, `sink`, `onFailure`, `sharedWriter`, `consumedPath`.
 
-Pass a `CassetteSink` from `cassette-core` (`CassetteJournal`) as `sink` when an MCP proxy must append to the same cassette. The session then does not read or write `cassettePath` itself. `sharedWriter` opens that journal on the file with a lock, which is what the fetch preload uses so a child process and the MCP proxy cannot clobber each other. Leave both unset for a session that owns the file alone.
+Pass a `CassetteSink` from `agent-cassette-core` (`CassetteJournal`) as `sink` when an MCP proxy must append to the same cassette. The session then does not read or write `cassettePath` itself. `sharedWriter` opens that journal on the file with a lock, which is what the fetch preload uses so a child process and the MCP proxy cannot clobber each other. Leave both unset for a session that owns the file alone.
 
 Pass the same `rules` at record and replay. A rule that changes a matched field changes `inputHash`.
 

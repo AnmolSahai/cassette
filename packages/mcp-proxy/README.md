@@ -1,13 +1,17 @@
-# cassette-mcp-proxy
+# agent-cassette-mcp-proxy
 
-Transparent MCP record/replay for STDIO and Streamable HTTP. Wire framing stays in this package. Parsed JSON-RPC messages are stored with `recordInteraction` and served with `assertMatch` from `cassette-core`.
+```bash
+npm install agent-cassette-mcp-proxy
+```
+
+Transparent MCP record/replay for STDIO and Streamable HTTP. Wire framing stays in this package. Parsed JSON-RPC messages are stored with `recordInteraction` and served with `assertMatch` from `agent-cassette-core`.
 
 `replay-strict` and `replay-hybrid` both serve MCP from the cassette and do not spawn or dial the real server. Hybrid mode exists so an LLM proxy can stay live while tool traffic stays locked to the recording. Matching is always strict.
 
 ## Programmatic API
 
 ```ts
-import { startMcpProxy, stopMcpProxy } from "cassette-mcp-proxy";
+import { startMcpProxy, stopMcpProxy } from "agent-cassette-mcp-proxy";
 
 const recorded = await startMcpProxy({
   cassettePath: "run.cassette.json",

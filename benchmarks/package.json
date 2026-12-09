@@ -22,7 +22,7 @@
     "@modelcontextprotocol/server-memory": "^2.2.3",
     "@modelcontextprotocol/server-sequential-thinking": "^2.2.1",
     "ai": "^7.1.1",
-    "cassette-core": "workspace:*",
+    "agent-cassette-core": "workspace:*",
     "zod": "^3.25.76"
   },
   "devDependencies": {

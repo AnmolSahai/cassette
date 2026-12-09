@@ -1,6 +1,6 @@
 # Contributing
 
-Cassette is an MIT-licensed developer tool. Phase 1 is the `.cassette.json` format in `cassette-core`. Pull requests that record traffic, replay it, or hook Vitest belong in the package that owns that work.
+Cassette is an MIT-licensed developer tool. Phase 1 is the `.cassette.json` format in `agent-cassette-core`. Pull requests that record traffic, replay it, or hook Vitest belong in the package that owns that work.
 
 ## Setup
 
@@ -22,8 +22,10 @@ CI runs those four commands. `pnpm test` does not require a prior build.
 - `packages/mcp-proxy` — STDIO and Streamable HTTP.
 - `packages/llm-proxy` — OpenAI and Anthropic HTTP.
 - `packages/vitest` — the Vitest adapter.
-- `packages/cli` — the `cassette` binary. The npm package name is `cassette-cli`.
-- `packages/mcp-server` — the MCP server coding agents call. The npm package name is `cassette-mcp-server`.
+- `packages/cli` — the `cassette` binary and the `agent-cassette` alias. The npm package name is `agent-cassette`.
+- `packages/mcp-server` — the MCP server coding agents call. The npm package name is `agent-cassette-mcp-server` (`npx -y agent-cassette-mcp-server`).
+
+Publishable packages are version 0.1.0. The root package and `benchmarks` stay private. Publish with the Release workflow, which defaults to a dry run. Do not publish from a laptop.
 
 Keep a change inside one package unless the format itself has to grow. Proxies should pass raw requests into core. Core normalizes, redacts, and hashes. Pre-parsing provider-specific JSON strings, or stripping headers before `recordInteraction`, changes the match hash.
 
@@ -37,7 +39,7 @@ Keep a change inside one package unless the format itself has to grow. Proxies s
 
 ## Tests
 
-Vitest. Put tests next to the code in `src/*.test.ts`. Format tests should go through the public exports of `cassette-core`, not private helpers, except for the shared fixtures in `test-helpers.ts`.
+Vitest. Put tests next to the code in `src/*.test.ts`. Format tests should go through the public exports of `agent-cassette-core`, not private helpers, except for the shared fixtures in `test-helpers.ts`.
 
 Match tests should cover a divergence, not only a hit. Redaction tests should show that the secret string is absent from `serializeCassette` output.
 

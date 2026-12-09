@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CassetteMode, RedactionRule } from "cassette-core";
-import { modeFromEnv, openSession, pushProcessEnv, type CassetteSession } from "cassette-cli";
+import type { CassetteMode, RedactionRule } from "agent-cassette-core";
+import { modeFromEnv, openSession, pushProcessEnv, type CassetteSession } from "agent-cassette";
 import { test as baseTest } from "vitest";
 
 export interface CassetteContext {

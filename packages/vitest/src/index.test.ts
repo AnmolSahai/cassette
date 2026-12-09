@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readCassette } from "cassette-core";
+import { readCassette } from "agent-cassette-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createCassetteTest, withCassette, type WithCassetteOptions } from "./index.js";
@@ -16,7 +16,7 @@ let llmServer: ReturnType<typeof createServer> | undefined;
 let mcpServer: ReturnType<typeof createServer> | undefined;
 
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "cassette-vitest-"));
+  dir = await mkdtemp(path.join(tmpdir(), "agent-cassette-vitest-"));
   fixtureOptions.dir = dir;
   llmUrl = await listen((req, res) => answerLlm(req, res));
   mcpUrl = await listen((req, res) => answerMcp(req, res));

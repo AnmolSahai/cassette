@@ -2,7 +2,7 @@
 
 A cassette is one JSON file, conventionally `name.cassette.json`. It stores an agent run as ordered interaction frames: the model request and response, each MCP JSON-RPC exchange, and any other HTTP call the proxies decide to keep. Replay walks those frames. Git diffs the file as text.
 
-Phase 1 is version `1`, implemented by `cassette-core`. The schema is Zod. `parseCassette` rejects unknown versions and unknown fields on structural objects.
+Phase 1 is version `1`, implemented by `agent-cassette-core`. The schema is Zod. `parseCassette` rejects unknown versions and unknown fields on structural objects.
 
 ## Top level
 
@@ -26,7 +26,7 @@ This is the serializer's output for a two-frame run. The LLM call and the MCP ca
   "name": "read-file",
   "meta": {
     "description": "Example cassette",
-    "generator": "cassette-core@0.0.0"
+    "generator": "agent-cassette-core@0.1.0"
   },
   "interactions": [
     {
@@ -226,7 +226,7 @@ Overlapping calls are ordered by when `recordInteraction` commits them, which fo
 
 **Hash the redacted request, not the headers.** Re-runs get new request ids and new API keys. Including those would make every replay diverge, and including the key would write a secret into the hash. The cost is that two calls which differ only by a meaningful header look the same. Put that difference in the body or the MCP params if it should affect matching.
 
-**Strict schema, integer version.** Typos and unknown fields fail immediately. The cost is that proxies cannot add a field ad hoc. Format changes go through `cassette-core` and a version bump.
+**Strict schema, integer version.** Typos and unknown fields fail immediately. The cost is that proxies cannot add a field ad hoc. Format changes go through `agent-cassette-core` and a version bump.
 
 **Stable placeholder.** `[REDACTED]` keeps diffs and hashes calm across recordings. The cost is that the secret is unrecoverable, which is the point.
 
@@ -234,10 +234,10 @@ Overlapping calls are ordered by when `recordInteraction` commits them, which fo
 
 ## Notes for later phases
 
-MCP proxy (`cassette-mcp-proxy`): parse newline-delimited STDIO JSON-RPC and Streamable HTTP into messages. Store the HTTP envelope only for `streamable-http`. Match with the cassette's `session.id`, not the live session header. Emit server-to-client notifications yourself; client matching will not consume them. Call `recordInteraction` when the response is complete, and record notifications as they arrive so they keep an earlier `seq`.
+MCP proxy (`agent-cassette-mcp-proxy`): parse newline-delimited STDIO JSON-RPC and Streamable HTTP into messages. Store the HTTP envelope only for `streamable-http`. Match with the cassette's `session.id`, not the live session header. Emit server-to-client notifications yourself; client matching will not consume them. Call `recordInteraction` when the response is complete, and record notifications as they arrive so they keep an earlier `seq`.
 
-LLM proxy (`cassette-llm-proxy`): pass the raw HTTP request through. Assemble SSE into `response.body` and optional `streamChunkOffsetsMs`. Leave tool-argument strings as strings. One provider defaults to one session (`llm:openai`, `llm:anthropic`). Pass an explicit `sessionId` only when two clients of the same provider must not share a chain.
+LLM proxy (`agent-cassette-llm-proxy`): pass the raw HTTP request through. Assemble SSE into `response.body` and optional `streamChunkOffsetsMs`. Leave tool-argument strings as strings. One provider defaults to one session (`llm:openai`, `llm:anthropic`). Pass an explicit `sessionId` only when two clients of the same provider must not share a chain.
 
-Replay and Vitest (`cassette-vitest`): call `assertIntegrity` first. `replay-strict` uses `assertMatch` with mode `strict`. `replay-hybrid` strict-matches MCP sessions and does not match LLM sessions it is sending live. Pass the same `rules` array you recorded with.
+Replay and Vitest (`agent-cassette-vitest`): call `assertIntegrity` first. `replay-strict` uses `assertMatch` with mode `strict`. `replay-hybrid` strict-matches MCP sessions and does not match LLM sessions it is sending live. Pass the same `rules` array you recorded with.
 
 `recordInteraction` rechecks integrity of the whole cassette on every append. That is quadratic in the number of frames and is fine for ordinary agent runs. A streaming recorder can replace it with an incremental chain later without changing the file format.

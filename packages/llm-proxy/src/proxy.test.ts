@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { CassetteIntegrityError, CassetteMismatchError, readCassette, type LlmInteraction } from "cassette-core"
+import { CassetteIntegrityError, CassetteMismatchError, readCassette, type LlmInteraction } from "agent-cassette-core"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { createLlmSession, installLlmFetchInterceptor, startLlmProxy, type LlmProxy } from "./index.js"

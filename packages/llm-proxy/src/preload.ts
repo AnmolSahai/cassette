@@ -1,7 +1,7 @@
 import { installLlmPreloadFromEnv } from "./preload-env.js"
 
 /**
- * `node --import cassette-llm-proxy/preload` entry.
+ * `node --import agent-cassette-llm-proxy/preload` entry.
  * Reads CASSETTE_PATH, CASSETTE_MODE, and the CASSETTE_UPSTREAM_* variables,
  * then patches global fetch for the rest of the process.
  */

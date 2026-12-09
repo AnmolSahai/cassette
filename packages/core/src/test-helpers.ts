@@ -74,7 +74,7 @@ export function documentedExample(): Cassette {
   let cassette = createCassette("read-file", {
     meta: {
       description: "Example cassette",
-      generator: "cassette-core@0.0.0",
+      generator: "agent-cassette-core@0.1.0",
     },
   });
   cassette = recordInteraction(cassette, llmDraft({

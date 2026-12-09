@@ -1,4 +1,4 @@
-import { createCassette, recordInteraction, type Cassette, type InteractionDraft } from "cassette-core";
+import { createCassette, recordInteraction, type Cassette, type InteractionDraft } from "agent-cassette-core";
 import { describe, expect, it } from "vitest";
 
 import { diffTrajectories, trajectoryOf } from "./trajectory.js";

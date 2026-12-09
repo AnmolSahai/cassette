@@ -4,11 +4,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 const aliases = {
-  "cassette-core": path.join(root, "packages/core/src/index.ts"),
-  "cassette-cli": path.join(root, "packages/cli/src/index.ts"),
-  "cassette-llm-proxy": path.join(root, "packages/llm-proxy/src/index.ts"),
-  "cassette-mcp-proxy": path.join(root, "packages/mcp-proxy/src/index.ts"),
-  "cassette-vitest": path.join(root, "packages/vitest/src/index.ts"),
+  "agent-cassette-core": path.join(root, "packages/core/src/index.ts"),
+  "agent-cassette": path.join(root, "packages/cli/src/index.ts"),
+  "agent-cassette-llm-proxy": path.join(root, "packages/llm-proxy/src/index.ts"),
+  "agent-cassette-mcp-proxy": path.join(root, "packages/mcp-proxy/src/index.ts"),
+  "agent-cassette-vitest": path.join(root, "packages/vitest/src/index.ts"),
 };
 
 /**

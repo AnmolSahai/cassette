@@ -1,12 +1,33 @@
 {
-  "name": "cassette-core",
-  "version": "0.0.0",
-  "private": true,
+  "name": "agent-cassette-core",
+  "version": "0.1.0",
   "description": "Cassette file format, request matching, and redaction",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnmolSahai/cassette.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/AnmolSahai/cassette#readme",
+  "bugs": {
+    "url": "https://github.com/AnmolSahai/cassette/issues"
+  },
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "testing",
+    "record-replay",
+    "vcr",
+    "llm",
+    "anthropic",
+    "vitest"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "exports": {
     ".": {
@@ -16,7 +37,11 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "sideEffects": false,
   "dependencies": {
     "zod": "^3.25.76"

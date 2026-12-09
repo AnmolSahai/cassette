@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 
 /**
- * Tiny MCP server used by cassette-mcp-proxy tests.
+ * Tiny MCP server used by agent-cassette-mcp-proxy tests.
  * STDIO is newline-delimited JSON-RPC. HTTP is a single /mcp endpoint.
  * Nested params and results are key-sorted so a cassette round-trip replays
  * the same bytes the record path forwarded.

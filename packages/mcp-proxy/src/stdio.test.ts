@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 
-import { CassetteIntegrityError, CassetteMismatchError, readCassette, recordInteraction, writeCassette } from "cassette-core";
+import { CassetteIntegrityError, CassetteMismatchError, readCassette, recordInteraction, writeCassette } from "agent-cassette-core";
 import { describe, expect, it } from "vitest";
 
 import { startMcpProxy, stopMcpProxy, type McpProxyHandle } from "./index.js";
