@@ -134,10 +134,7 @@ function decompressGzipIfMagic(body: ReadableStream<Uint8Array>): ReadableStream
           return
         }
         const combined = prefixStream(prefix.chunks, reader)
-        const gunzip = Readable.fromWeb(combined).pipe(createGunzip())
-        for await (const piece of gunzip) {
-          controller.enqueue(Buffer.from(piece as Uint8Array))
-        }
+        await enqueueInflated(controller, combined, "gzip")
         controller.close()
       } catch (err) {
         controller.error(err instanceof Error ? err : new Error("gzip decode failed"))
@@ -146,10 +143,64 @@ function decompressGzipIfMagic(body: ReadableStream<Uint8Array>): ReadableStream
   })
 }
 
+/**
+ * Node's fetch decompresses brotli and deflate but can leave `content-encoding`
+ * set. Inflating those bytes again throws and the client sees a reset connection.
+ * When inflation fails before any output, the bytes were already decoded.
+ */
 function pipeCompressed(body: ReadableStream<Uint8Array>, kind: "deflate" | "br"): ReadableStream<Uint8Array> {
-  const decompressor = kind === "deflate" ? createInflate() : createBrotliDecompress()
+  const [compressed, original] = body.tee()
+  return new ReadableStream<Uint8Array>({
+    start: async (controller) => {
+      let emitted = false
+      try {
+        await enqueueInflated(controller, compressed, kind, () => {
+          emitted = true
+        })
+        controller.close()
+        void original.cancel().catch(() => undefined)
+      } catch (err) {
+        if (emitted) {
+          controller.error(err instanceof Error ? err : new Error("decompression failed"))
+          return
+        }
+        try {
+          await enqueueRaw(controller, original)
+          controller.close()
+        } catch (fallback) {
+          controller.error(fallback instanceof Error ? fallback : new Error("decompression failed"))
+        }
+      }
+    },
+  })
+}
+
+async function enqueueInflated(
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  body: ReadableStream<Uint8Array>,
+  kind: Compression,
+  onChunk?: () => void,
+): Promise<void> {
+  const decompressor = kind === "gzip" ? createGunzip() : kind === "br" ? createBrotliDecompress() : createInflate()
   const decoded = Readable.fromWeb(body).pipe(decompressor)
-  return Readable.toWeb(decoded) as ReadableStream<Uint8Array>
+  for await (const piece of decoded) {
+    onChunk?.()
+    controller.enqueue(Buffer.from(piece as Uint8Array))
+  }
+}
+
+async function enqueueRaw(
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  body: ReadableStream<Uint8Array>,
+): Promise<void> {
+  const reader = body.getReader()
+  for (;;) {
+    const next = await reader.read()
+    if (next.done) {
+      return
+    }
+    controller.enqueue(next.value)
+  }
 }
 
 function isGzip(bytes: Uint8Array): boolean {

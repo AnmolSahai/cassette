@@ -309,7 +309,7 @@ export class LlmSession {
       upstream = await runAsUpstream(() =>
         this.upstreamFetch(forwardUrl, {
           method: prepared.request.method,
-          headers: forwardRequestHeaders(prepared.request.headers),
+          headers: upstreamRequestHeaders(prepared.request.headers),
           body: prepared.rawBody === undefined ? undefined : Buffer.from(prepared.rawBody),
           signal,
           redirect: "manual",
@@ -393,7 +393,6 @@ export class LlmSession {
       },
       cancel: () => {
         cancel.abort()
-        void upstream.body?.cancel()
       },
     })
     return { status: upstream.status, headers, body: stream }
@@ -560,6 +559,14 @@ function classifyFetchError(err: unknown, timeout: AbortSignal, cancel: AbortSig
   }
   const message = err instanceof Error && err.message.length > 0 ? err.message : "Upstream LLM request failed"
   return { type: "transport", message }
+}
+
+function upstreamRequestHeaders(headers: Record<string, string>): Record<string, string> {
+  const forwarded = forwardRequestHeaders(headers)
+  // Ask for the decoded payload. A compressed body plus a leftover content-encoding
+  // makes a second inflate fail and resets the client connection.
+  forwarded["accept-encoding"] = "identity"
+  return forwarded
 }
 
 function replayError(error: InteractionError, timing: Timing, preserveTiming: boolean): LlmDispatchResult {

@@ -127,7 +127,7 @@ async function writeDispatch(response: ServerResponse, result: LlmDispatchResult
   response.writeHead(result.status, result.headers)
   const reader = result.body.getReader()
   const onClose = (): void => {
-    void reader.cancel()
+    void reader.cancel().catch(() => undefined)
   }
   response.on("close", onClose)
   try {

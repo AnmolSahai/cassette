@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { gzipSync } from "node:zlib"
+import { brotliCompressSync, gzipSync } from "node:zlib"
 
 import { CassetteIntegrityError, CassetteMismatchError, readCassette, type LlmInteraction } from "agent-cassette-core"
 import { afterEach, describe, expect, it } from "vitest"
@@ -746,6 +746,26 @@ describe("compressed LLM bodies", () => {
       },
     })
     expect(await readStream(maybeDecompress(stale, "gzip"))).toBe('{"ok":true}')
+  })
+
+  it("inflates brotli and keeps a body fetch already decoded", async () => {
+    const text = '{"ok":true}'
+    const compressed = brotliCompressSync(Buffer.from(text))
+    const encoded = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(compressed)
+        controller.close()
+      },
+    })
+    expect(await readStream(maybeDecompress(encoded, "br"))).toBe(text)
+
+    const already = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Buffer.from(text))
+        controller.close()
+      },
+    })
+    expect(await readStream(maybeDecompress(already, "br"))).toBe(text)
   })
 })
 
