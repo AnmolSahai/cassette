@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 392" role="img" aria-labelledby="demoTitle demoDesc">
+  <title id="demoTitle">Cassette demo: 1286ms live, 12ms replay</title>
+  <desc id="demoDesc">Terminal output of pnpm demo. The notes agent recorded at 1224ms upstream, 1286ms wall clock, and replayed in 12ms.</desc>
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+    .caret { opacity: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      .caret { animation: blink 1.1s steps(1, end) infinite; }
+      .prompt { animation: prompt 12s linear infinite; }
+      .rec { animation: rec 12s linear infinite; }
+      .livebar-fill { transform-box: fill-box; transform-origin: left center; animation: livegrow 12s linear infinite; }
+      .rep { animation: rep 12s linear infinite; }
+      .repbar-fill { transform-box: fill-box; transform-origin: left center; animation: repgrow 12s linear infinite; }
+    }
+    @keyframes blink {
+      0%, 45% { opacity: 1; }
+      46%, 100% { opacity: 0; }
+    }
+    @keyframes prompt {
+      0%, 8% { opacity: 1; }
+      12%, 14% { opacity: 0; }
+      18%, 100% { opacity: 1; }
+    }
+    @keyframes rec {
+      0%, 8% { opacity: 1; }
+      12%, 26% { opacity: 0; }
+      36%, 100% { opacity: 1; }
+    }
+    @keyframes livegrow {
+      0%, 8% { transform: scaleX(1); }
+      12%, 32% { transform: scaleX(0); }
+      46%, 100% { transform: scaleX(1); }
+    }
+    @keyframes rep {
+      0%, 8% { opacity: 1; }
+      12%, 50% { opacity: 0; }
+      56%, 100% { opacity: 1; }
+    }
+    @keyframes repgrow {
+      0%, 8% { transform: scaleX(1); }
+      12%, 54% { transform: scaleX(0); }
+      60%, 100% { transform: scaleX(1); }
+    }
+  </style>
+  <rect x="0.75" y="0.75" width="718.5" height="390.5" rx="14" fill="#161412" stroke="#8d7b68" stroke-width="1.5"/>
+  <path d="M14 1.5h692a12.5 12.5 0 0 1 12.5 12.5V44H1.5V14A12.5 12.5 0 0 1 14 1.5z" fill="#231f1c"/>
+  <line x1="1.5" y1="44" x2="718.5" y2="44" stroke="#3a332c" stroke-width="1"/>
+  <circle cx="22" cy="22" r="5.5" fill="#c4553a"/>
+  <circle cx="42" cy="22" r="5.5" fill="#d4a054"/>
+  <circle cx="62" cy="22" r="5.5" fill="#7d8f6a"/>
+  <text x="84" y="27" class="mono" fill="#cbbba6" font-size="13">examples/notes-agent</text>
+  <text x="698" y="27" class="mono" fill="#8a7b68" font-size="12" text-anchor="end">pnpm demo</text>
+
+  <g class="prompt">
+    <text x="28" y="84" class="mono" fill="#e08a4f" font-size="15">$</text>
+    <text x="44" y="84" class="mono" fill="#f4eee6" font-size="15">pnpm demo</text>
+    <rect class="caret" x="148" y="70" width="8" height="16" rx="1" fill="#f4eee6"/>
+  </g>
+
+  <g class="rec">
+    <text x="28" y="124" class="mono" fill="#9a8b78" font-size="14">answer:</text>
+    <text x="104" y="124" class="mono" fill="#d5e0c4" font-size="14">notes.txt says hello</text>
+    <text x="28" y="150" class="mono" fill="#9a8b78" font-size="14">recorded upstream:</text>
+    <text x="220" y="150" class="mono" fill="#f0e6d4" font-size="14">1224ms</text>
+    <text x="28" y="176" class="mono" fill="#9a8b78" font-size="14">live wall clock:</text>
+    <text x="220" y="176" class="mono" fill="#f0e6d4" font-size="14">1286ms</text>
+  </g>
+
+  <g class="rep">
+    <text x="28" y="214" class="mono" fill="#9a8b78" font-size="14">replay wall clock:</text>
+    <text x="220" y="214" class="mono" fill="#f0c14d" font-size="14" font-weight="700">12ms</text>
+  </g>
+
+  <g class="rec">
+    <text x="28" y="268" class="mono" fill="#9a8b78" font-size="13">live</text>
+    <rect class="livebar-fill" x="92" y="256" width="300" height="10" rx="5" fill="#5c5148"/>
+    <text x="404" y="266" class="mono" fill="#cbbba6" font-size="13">1286ms</text>
+  </g>
+  <g class="rep">
+    <text x="28" y="298" class="mono" fill="#f0c14d" font-size="13">replay</text>
+    <rect class="repbar-fill" x="92" y="288" width="3" height="10" rx="1.5" fill="#f0c14d"/>
+    <text x="108" y="298" class="mono" fill="#f0c14d" font-size="13" font-weight="700">12ms</text>
+  </g>
+
+  <text x="28" y="348" class="mono" fill="#6f6458" font-size="12">in-process replay · fixtures wait 300ms per call</text>
+</svg>
