@@ -1,4 +1,4 @@
-import { CASSETTE_MODES, type CassetteMode } from "cassette-core";
+import { CASSETTE_MODES, type CassetteMode } from "agent-cassette-core";
 
 import { assertNever } from "./util.js";
 

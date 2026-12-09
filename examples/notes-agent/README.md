@@ -1,6 +1,6 @@
 # Notes agent
 
-A small agent that asks an OpenAI-compatible model to read `notes.txt`, calls `read_file` on an MCP server, and returns the model's final answer. The committed cassette is `cassettes/read-notes.cassette.json`. Replay does not call a model or an MCP server.
+A small agent that asks an OpenAI-compatible model to read `notes.txt`, calls `read_file` on an MCP server, and returns the model's final answer. The committed cassette is `cassettes/read-notes.cassette.json`. Replay does not call a model or an MCP server. The test imports `withCassette` from `agent-cassette-vitest`.
 
 ```bash
 pnpm exec vitest run examples/notes-agent/read-notes.test.ts

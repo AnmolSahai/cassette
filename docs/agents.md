@@ -1,6 +1,6 @@
 # Cassette for coding agents
 
-Claude Code, Cursor, and Windsurf should be able to pick up Cassette when a developer says a run broke. This page is the map of the files that make that possible. Nothing here is published to npm or to a plugin marketplace.
+Claude Code, Cursor, and Windsurf should be able to pick up Cassette when a developer says a run broke. This page is the map of the files that make that possible. The npm packages are `agent-cassette`, `agent-cassette-core`, `agent-cassette-mcp-proxy`, `agent-cassette-llm-proxy`, `agent-cassette-vitest`, and `agent-cassette-mcp-server`. Publishing is a manual GitHub Actions workflow and has not been run. The plugin is not in a marketplace.
 
 ## What the agent reads
 
@@ -9,13 +9,19 @@ Claude Code, Cursor, and Windsurf should be able to pick up Cassette when a deve
 | `llms.txt` | An agent that fetches the repo and wants a one-screen spec. |
 | `evaluate.md` | An agent deciding whether Cassette fits, and which mode to use. |
 | `SKILL.md` and `skills/cassette/SKILL.md` | Claude Code, Cursor, and other Agent Skills loaders. The two files are the same text. `skills/cassette/` is the spec layout (`name` matches the directory). |
-| MCP tools | A host that starts `cassette-mcp-server`. |
+| MCP tools | A host that starts `agent-cassette-mcp-server`. |
 
 The skill's job is one workflow: find or record the broken run, freeze it, scaffold a Vitest test, replay offline until the test passes, commit the cassette and the test. Strict replay does not call a model. Hybrid is only for "does the live model still pick the same tools?"
 
 ## MCP server
 
-Package `packages/mcp-server` (`cassette-mcp-server`). After `pnpm build`:
+Package `packages/mcp-server`, published as `agent-cassette-mcp-server`. After it is on npm:
+
+```bash
+npx -y agent-cassette-mcp-server
+```
+
+In this checkout, after `pnpm build`:
 
 ```bash
 node packages/mcp-server/dist/bin.js
@@ -41,7 +47,7 @@ Zero config means the cassette sits at `cassettes/<name>.cassette.json` next to 
 
 ```ts
 import { expect, test } from "vitest";
-import { withCassette } from "cassette-vitest";
+import { withCassette } from "agent-cassette-vitest";
 import { runAgent } from "./agent.js";
 
 test("reads a file", async () => {
@@ -52,7 +58,18 @@ test("reads a file", async () => {
 
 ## Manifests
 
-Build the server before a host starts it. The manifests point at `packages/mcp-server/dist/bin.js` in this checkout.
+Build the server before a host starts it from this checkout. The committed manifests point at `packages/mcp-server/dist/bin.js` so the repo works before the first npm publish. After publish, a host in some other project can use:
+
+```json
+{
+  "mcpServers": {
+    "cassette": {
+      "command": "npx",
+      "args": ["-y", "agent-cassette-mcp-server"]
+    }
+  }
+}
+```
 
 **Claude Code.** The repo is a plugin. From the checkout:
 
@@ -62,14 +79,14 @@ claude --plugin-dir .
 
 `.claude-plugin/plugin.json` names the plugin `cassette`, points at `skills/`, and starts the server with `${CLAUDE_PLUGIN_ROOT}`. `.mcp.json` is the project config for opening this repo in Claude Code. It uses a path relative to the repo root, because a project session's cwd is the repo and `${CLAUDE_PLUGIN_ROOT}` is not set there.
 
-**Cursor.** `.cursor/mcp.json` is the project server for this repo. `plugins/cursor/mcp.json` is the same snippet. `${workspaceFolder}` is the project root. In some other repo, point `args` at this checkout's `dist/bin.js`, or copy the skill folder to `.cursor/skills/cassette/`.
+**Cursor.** `.cursor/mcp.json` is the project server for this repo. `plugins/cursor/mcp.json` is the same snippet. `${workspaceFolder}` is the project root. In some other repo, after publish, set the command to `npx` and the args to `["-y", "agent-cassette-mcp-server"]`. Before that, point `args` at this checkout's `dist/bin.js`, or copy the skill folder to `.cursor/skills/cassette/`.
 
-**Windsurf.** `plugins/windsurf/mcp_config.json` is a snippet for `~/.codeium/windsurf/mcp_config.json`. Replace `REPLACE_WITH_CASSETTE_CHECKOUT` with the absolute path of this repo. Windsurf does not load that file from the repo on its own.
+**Windsurf.** `plugins/windsurf/mcp_config.json` is a snippet for `~/.codeium/windsurf/mcp_config.json`. Replace `REPLACE_WITH_CASSETTE_CHECKOUT` with the absolute path of this repo. After publish, the same file can use `npx -y agent-cassette-mcp-server` instead of the checkout path. See `plugins/windsurf/README.md`. Windsurf does not load that file from the repo on its own.
 
 ## What a human still has to do
 
-- Run `pnpm install` and `pnpm build` once so `dist/bin.js` exists.
-- Publish is not done. `cassette-cli`, `cassette-vitest`, and `cassette-mcp-server` are `"private": true`. A public `npx cassette-mcp-server` needs someone to publish those packages to npm.
+- Run `pnpm install` and `pnpm build` once so `dist/bin.js` exists when a host uses the checkout path.
+- The first npm publish is Actions → Release. Leave `dry_run` checked, then run it again with `dry_run` off. The workflow reads the `NPM_TOKEN` secret and does not print it. npm provenance requires this GitHub repository to be public. Until that publish, `npx agent-cassette` and `npx -y agent-cassette-mcp-server` will not resolve.
 - The Claude Code plugin is not submitted to a marketplace. `claude --plugin-dir .` loads it from the checkout. A marketplace listing is a separate submission.
 - Cursor and Windsurf have no registry entry. The JSON snippets are the install.
 - An LLM API key is required only to record against a real model or to run hybrid. Strict replay and the Vitest example do not need one. The tests use local fakes.

@@ -11,12 +11,12 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "cassette-core": `${root}packages/core/src/index.ts`,
-      "cassette-cli": `${root}packages/cli/src/index.ts`,
-      "cassette-llm-proxy": `${root}packages/llm-proxy/src/index.ts`,
-      "cassette-mcp-proxy": `${root}packages/mcp-proxy/src/index.ts`,
-      "cassette-vitest": `${root}packages/vitest/src/index.ts`,
-      "cassette-mcp-server": `${root}packages/mcp-server/src/index.ts`,
+      "agent-cassette-core": `${root}packages/core/src/index.ts`,
+      "agent-cassette-llm-proxy": `${root}packages/llm-proxy/src/index.ts`,
+      "agent-cassette-mcp-proxy": `${root}packages/mcp-proxy/src/index.ts`,
+      "agent-cassette-mcp-server": `${root}packages/mcp-server/src/index.ts`,
+      "agent-cassette-vitest": `${root}packages/vitest/src/index.ts`,
+      "agent-cassette": `${root}packages/cli/src/index.ts`,
     },
   },
 });

@@ -1,8 +1,8 @@
 {
   "name": "cassette",
   "displayName": "Cassette",
-  "version": "0.0.0",
-  "description": "Record and replay AI agent runs. Freeze a broken step into a .cassette.json file and replay it offline.",
+  "version": "0.1.0",
+  "description": "Record and replay AI agent runs. Freeze a broken step into a .cassette.json file and replay it offline. Published CLI: agent-cassette. Published MCP server: agent-cassette-mcp-server.",
   "author": {
     "name": "Cassette"
   },

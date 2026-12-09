@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 
-import { CassetteMismatchError, type CassetteMode } from "cassette-core"
+import { CassetteMismatchError, type CassetteMode } from "agent-cassette-core"
 
 import { LlmProxyError } from "./errors.js"
 import { createLlmSession, type LlmDispatchResult, type LlmSession, type LlmSessionOptions } from "./session.js"

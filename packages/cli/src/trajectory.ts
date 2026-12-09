@@ -1,4 +1,4 @@
-import { canonicalize, type Cassette, type Interaction, type LlmInteraction } from "cassette-core";
+import { canonicalize, type Cassette, type Interaction, type LlmInteraction } from "agent-cassette-core";
 
 import { assertNever, isPlainObject } from "./util.js";
 

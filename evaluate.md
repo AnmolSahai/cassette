@@ -5,9 +5,13 @@ name: cassette
 node: ">=20"
 package_manager: pnpm@10
 binary: cassette
-npm_package: cassette-cli
-mcp_package: cassette-mcp-server
-mcp_bin: packages/mcp-server/dist/bin.js
+binary_alias: agent-cassette
+npm_package: agent-cassette
+mcp_package: agent-cassette-mcp-server
+mcp_bin: agent-cassette-mcp-server
+mcp_bin_alias: cassette-mcp-server
+checkout_cli: packages/cli/dist/bin.js
+checkout_mcp: packages/mcp-server/dist/bin.js
 vitest: withCassette
 config: zero
 integration_lines: 8
@@ -28,20 +32,31 @@ needs_api_key:
 
 ## Install
 
-From this repo:
+Published packages, Node 20 or newer:
+
+```bash
+npm install --save-dev agent-cassette agent-cassette-vitest
+npx agent-cassette record --mcp-upstream http://127.0.0.1:4011 -- node agent.js
+npx agent-cassette replay -- node agent.js
+npx -y agent-cassette-mcp-server
+```
+
+`cassette` and `agent-cassette` are the same CLI. From this repo, before the first publish, build and use the checkout binaries:
 
 ```bash
 pnpm install
 pnpm build
+node packages/cli/dist/bin.js --help
+node packages/mcp-server/dist/bin.js
 ```
 
-The CLI is `node packages/cli/dist/bin.js` (`cassette` on `PATH` after build). The MCP server is `node packages/mcp-server/dist/bin.js`. Packages are private until a human publishes them.
+Publishing is the manual Release workflow (`.github/workflows/release.yml`). It defaults to `--dry-run`.
 
 ## Quickstart
 
 ```ts
 import { expect, test } from "vitest";
-import { withCassette } from "cassette-vitest";
+import { withCassette } from "agent-cassette-vitest";
 import { runAgent } from "./agent.js";
 
 test("reads a file", async () => {
@@ -56,11 +71,11 @@ Put the recording at `cassettes/read-notes.cassette.json` next to the test. No `
 
 | Need | Mode |
 | --- | --- |
-| Capture a live run | `cassette record -- <command>` |
-| Regression with no network and no API key | `cassette replay -- <command>` or `withCassette` |
-| Live model, frozen tools | `cassette replay --hybrid -- <command>` |
-| See what a cassette did | `cassette inspect <file>` |
-| See what changed between two runs | `cassette diff <left> <right>` |
+| Capture a live run | `npx agent-cassette record -- <command>` |
+| Regression with no network and no API key | `npx agent-cassette replay -- <command>` or `withCassette` |
+| Live model, frozen tools | `npx agent-cassette replay --hybrid -- <command>` |
+| See what a cassette did | `npx agent-cassette inspect <file>` |
+| See what changed between two runs | `npx agent-cassette diff <left> <right>` |
 
 Do not use Cassette for a pure function with no LLM or MCP calls. Do not commit a cassette that still contains a secret. Default redaction is best-effort. Prompts and tool arguments are kept on purpose.
 

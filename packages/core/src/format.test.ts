@@ -72,7 +72,7 @@ describe("cassette format", () => {
       (current, draft) => recordInteraction(current, draft),
       createCassette("round-trip", {
         recordedAt: "2026-12-08T00:00:00.000Z",
-        meta: { generator: "cassette-core@0.0.0", description: "round trip" },
+        meta: { generator: "agent-cassette-core@0.1.0", description: "round trip" },
       }),
     );
 

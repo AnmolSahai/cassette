@@ -4,8 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { createCassette, recordInteraction, writeCassette, type Cassette } from "cassette-core";
-import { runCli } from "cassette-cli";
+import { createCassette, recordInteraction, writeCassette, type Cassette } from "agent-cassette-core";
+import { runCli } from "agent-cassette";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { AGENT_SCRIPT, startLlmFixture, startMcpFixture, type Fixture } from "./test-support.js";
@@ -116,7 +116,7 @@ describe("cassette MCP tools", () => {
 
     const preview = await tool("scaffold_regression_test", { cassette });
     expect(preview.value["lines"]).toBeLessThanOrEqual(12);
-    expect(preview.value["source"]).toContain('from "cassette-vitest"');
+    expect(preview.value["source"]).toContain('from "agent-cassette-vitest"');
     expect(preview.value["source"]).toContain('withCassette("read-notes"');
     expect(preview.value["source"]).toContain("notes.txt says hello");
     expect(preview.value["wrote"]).toBe(false);

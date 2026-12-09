@@ -1,15 +1,37 @@
 {
-  "name": "cassette-cli",
-  "version": "0.0.0",
-  "private": true,
-  "description": "CLI for recording and replaying cassette files",
+  "name": "agent-cassette",
+  "version": "0.1.0",
+  "description": "CLI for recording and replaying AI agent runs as .cassette.json files",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnmolSahai/cassette.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/AnmolSahai/cassette#readme",
+  "bugs": {
+    "url": "https://github.com/AnmolSahai/cassette/issues"
+  },
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "testing",
+    "record-replay",
+    "vcr",
+    "llm",
+    "anthropic",
+    "vitest"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
-    "cassette": "./dist/bin.js"
+    "cassette": "./dist/bin.js",
+    "agent-cassette": "./dist/bin.js"
   },
   "exports": {
     ".": {
@@ -19,10 +41,14 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "dependencies": {
-    "cassette-core": "workspace:*",
-    "cassette-llm-proxy": "workspace:*",
-    "cassette-mcp-proxy": "workspace:*"
+    "agent-cassette-core": "workspace:*",
+    "agent-cassette-llm-proxy": "workspace:*",
+    "agent-cassette-mcp-proxy": "workspace:*"
   }
 }

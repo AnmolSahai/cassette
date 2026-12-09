@@ -1,4 +1,4 @@
-import { readCassette, type Cassette, type Interaction } from "cassette-core";
+import { readCassette, type Cassette, type Interaction } from "agent-cassette-core";
 
 import { estimateUsd, priceForModel, type TokenCounts, type TokenPrice } from "./prices.js";
 

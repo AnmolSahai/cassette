@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
-import { readCassette } from "cassette-core";
-import { withCassette } from "cassette-vitest";
+import { readCassette } from "agent-cassette-core";
+import { withCassette } from "agent-cassette-vitest";
 import { expect, test } from "vitest";
 
 import { runAgent } from "./agent.js";

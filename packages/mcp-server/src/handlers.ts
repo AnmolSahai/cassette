@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { readCassette, type Cassette, type Interaction } from "cassette-core";
+import { readCassette, type Cassette, type Interaction } from "agent-cassette-core";
 import {
   diffTrajectories,
   recordedUpstreamMs,
@@ -8,7 +8,7 @@ import {
   runCli,
   trajectoryOf,
   type ToolStep,
-} from "cassette-cli";
+} from "agent-cassette";
 
 import { assertNever } from "./assertNever.js";
 

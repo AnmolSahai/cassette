@@ -1,12 +1,33 @@
 {
-  "name": "cassette-llm-proxy",
-  "version": "0.0.0",
-  "private": true,
+  "name": "agent-cassette-llm-proxy",
+  "version": "0.1.0",
   "description": "OpenAI and Anthropic HTTP proxy for Cassette",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnmolSahai/cassette.git",
+    "directory": "packages/llm-proxy"
+  },
+  "homepage": "https://github.com/AnmolSahai/cassette#readme",
+  "bugs": {
+    "url": "https://github.com/AnmolSahai/cassette/issues"
+  },
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "testing",
+    "record-replay",
+    "vcr",
+    "llm",
+    "anthropic",
+    "vitest"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "exports": {
     ".": {
@@ -22,10 +43,12 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "dependencies": {
-    "cassette-core": "workspace:*",
+    "agent-cassette-core": "workspace:*",
     "undici": "6.22.0"
   }
 }

@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { CassetteMismatchError, readCassette } from "cassette-core";
+import { CassetteMismatchError, readCassette } from "agent-cassette-core";
 import { describe, expect, it } from "vitest";
 
 import { startFakeMcpServer } from "../fixtures/mcp-server.mjs";

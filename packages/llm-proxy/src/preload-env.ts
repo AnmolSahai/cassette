@@ -1,11 +1,11 @@
-import type { CassetteMode } from "cassette-core"
+import type { CassetteMode } from "agent-cassette-core"
 
 import { LlmProxyError } from "./errors.js"
 import { installLlmFetchInterceptor, type LlmFetchInterceptor } from "./interceptor.js"
 import { createLlmSession, type LlmSession, type LlmSessionOptions } from "./session.js"
 
 /** Package export passed to `node --import`. */
-export const LLM_PRELOAD_SPECIFIER = "cassette-llm-proxy/preload"
+export const LLM_PRELOAD_SPECIFIER = "agent-cassette-llm-proxy/preload"
 
 export interface LlmPreloadEnvInput {
   mode: CassetteMode
@@ -24,7 +24,7 @@ export interface LlmPreloadEnvInput {
 
 /**
  * Environment variables the CLI should set before spawning an agent with
- * `node --import cassette-llm-proxy/preload`.
+ * `node --import agent-cassette-llm-proxy/preload`.
  */
 export function llmPreloadEnv(options: LlmPreloadEnvInput): Record<string, string> {
   const env: Record<string, string> = {
@@ -55,7 +55,7 @@ export async function installLlmPreloadFromEnv(env: NodeJS.ProcessEnv): Promise<
 }> {
   const cassettePath = env.CASSETTE_PATH
   if (cassettePath === undefined || cassettePath.length === 0) {
-    throw new LlmProxyError("cassette-llm-proxy/preload requires CASSETTE_PATH")
+    throw new LlmProxyError("agent-cassette-llm-proxy/preload requires CASSETTE_PATH")
   }
   const mode = parseMode(env.CASSETTE_MODE)
   const openai = emptyToUndefined(env.CASSETTE_UPSTREAM_OPENAI)

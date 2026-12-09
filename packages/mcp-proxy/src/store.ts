@@ -25,7 +25,7 @@ import {
   writeCassette,
   type CassetteMode,
   type MatchState,
-} from "cassette-core";
+} from "agent-cassette-core";
 
 import { assertNever } from "./assertNever.js";
 import { McpProxyError } from "./errors.js";
@@ -40,7 +40,7 @@ import {
   type WireMessage,
 } from "./wire.js";
 
-const GENERATOR = "cassette-mcp-proxy@0.0.0";
+const GENERATOR = "agent-cassette-mcp-proxy@0.1.0";
 
 export interface LiveHttpRequest {
   method: string;

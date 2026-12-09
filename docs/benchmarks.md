@@ -62,13 +62,13 @@ node packages/cli/dist/bin.js replay \
   -- node --import tsx benchmarks/src/agents/filesystem-sdk.ts
 ```
 
-The dummy key is sent only as far as the local proxy. Strict replay does not forward it.
+The dummy key is sent only as far as the local proxy. Strict replay does not forward it. The published CLI is `npx agent-cassette replay` with the same flags.
 
 ## Gaps
 
 - Replay wall clock stays near a second because the agent process still starts. The vitest adapter, which does not spawn that process, is the path that finishes in tens of milliseconds.
 - Hybrid compares the LLM tool sequence and the MCP tool sequence separately. A model that returns two tool calls in one response, and a later run that alternates, still match. A skipped or reworded tool call does not. `memory-ai` hybrid skipped `search_nodes`.
-- The CLI records through `cassette-llm-proxy` and `cassette-mcp-proxy` into one shared cassette. Streamable HTTP POST responses that arrive as SSE are replayed from that file, including `mcp-session-id`. A long-lived GET stream still does not resume with `Last-Event-ID`; events are sent again from the cassette. These reference servers answer GET with 405, which the clients treat as "no side channel."
+- The CLI records through `agent-cassette-llm-proxy` and `agent-cassette-mcp-proxy` into one shared cassette. Streamable HTTP POST responses that arrive as SSE are replayed from that file, including `mcp-session-id`. A long-lived GET stream still does not resume with `Last-Event-ID`; events are sent again from the cassette. These reference servers answer GET with 405, which the clients treat as "no side channel."
 - `claude-haiku-4-5` rejects a `temperature` field. LangChain's default sampling parameter has to be cleared or the request is a 400.
 - The five agents speak the 2025 `initialize` handshake (`protocolVersionDiscovery: false`, LangChain `mode: "legacy"`). The reference servers also serve 2026-07-28 `server/discover`. That request shape is not in this suite.
 - `@anthropic-ai/sdk` 1.18 has no `temperature` field on `messages.create`. These runs send `thinking: { type: "disabled" }` so Haiku does not spend the output budget on reasoning. Hybrid replay still needs the model to repeat the same tool arguments and the same final line. A wording change is a hybrid miss, not a Cassette mismatch.

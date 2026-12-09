@@ -1,4 +1,4 @@
-import { createCassette, recordInteraction, type Cassette } from "cassette-core";
+import { createCassette, recordInteraction, type Cassette } from "agent-cassette-core";
 import { describe, expect, it } from "vitest";
 
 import { metricsFromCassette } from "./metrics.js";

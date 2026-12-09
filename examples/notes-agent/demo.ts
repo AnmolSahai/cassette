@@ -2,8 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readCassette } from "cassette-core";
-import { openSession, pushProcessEnv, recordedUpstreamMs } from "cassette-cli";
+import { readCassette } from "agent-cassette-core";
+import { openSession, pushProcessEnv, recordedUpstreamMs } from "agent-cassette";
 
 import { runAgent } from "./agent.js";
 import { startNotesFixtures } from "./fixtures.js";

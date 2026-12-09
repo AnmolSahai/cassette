@@ -1,8 +1,8 @@
 import { createRequire } from "node:module";
 import { createServer, type Server, type Socket } from "node:net";
 import { PassThrough } from "node:stream";
-import { LLM_PRELOAD_SPECIFIER, startLlmProxy, type LlmProxyOptions } from "cassette-llm-proxy";
-import { startMcpProxy, type McpProxyOptions } from "cassette-mcp-proxy";
+import { LLM_PRELOAD_SPECIFIER, startLlmProxy, type LlmProxyOptions } from "agent-cassette-llm-proxy";
+import { startMcpProxy, type McpProxyOptions } from "agent-cassette-mcp-proxy";
 
 export interface ProxyHandle {
   url: string;
@@ -13,7 +13,7 @@ export interface ProxyHandle {
 
 const require = createRequire(import.meta.url);
 
-/** Absolute path of `cassette-llm-proxy/preload`. The package must be built first. */
+/** Absolute path of `agent-cassette-llm-proxy/preload`. The package must be built first. */
 export function llmPreloadPath(): string {
   return require.resolve(LLM_PRELOAD_SPECIFIER);
 }

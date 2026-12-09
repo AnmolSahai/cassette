@@ -65,12 +65,12 @@ importers:
       '@modelcontextprotocol/server-sequential-thinking':
         specifier: ^2.2.1
         version: 2.2.1
+      agent-cassette-core:
+        specifier: workspace:*
+        version: link:../packages/core
       ai:
         specifier: ^7.1.1
         version: 7.1.1(zod@3.25.76)
-      cassette-core:
-        specifier: workspace:*
-        version: link:../packages/core
       zod:
         specifier: ^3.25.76
         version: 3.25.76
@@ -87,13 +87,13 @@ importers:
 
   packages/cli:
     dependencies:
-      cassette-core:
+      agent-cassette-core:
         specifier: workspace:*
         version: link:../core
-      cassette-llm-proxy:
+      agent-cassette-llm-proxy:
         specifier: workspace:*
         version: link:../llm-proxy
-      cassette-mcp-proxy:
+      agent-cassette-mcp-proxy:
         specifier: workspace:*
         version: link:../mcp-proxy
 
@@ -105,7 +105,7 @@ importers:
 
   packages/llm-proxy:
     dependencies:
-      cassette-core:
+      agent-cassette-core:
         specifier: workspace:*
         version: link:../core
       undici:
@@ -114,7 +114,7 @@ importers:
 
   packages/mcp-proxy:
     dependencies:
-      cassette-core:
+      agent-cassette-core:
         specifier: workspace:*
         version: link:../core
 
@@ -123,10 +123,10 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(@cfworker/json-schema@4.1.8)(zod@3.25.76)
-      cassette-cli:
+      agent-cassette:
         specifier: workspace:*
         version: link:../cli
-      cassette-core:
+      agent-cassette-core:
         specifier: workspace:*
         version: link:../core
       zod:
@@ -135,10 +135,10 @@ importers:
 
   packages/vitest:
     dependencies:
-      cassette-cli:
+      agent-cassette:
         specifier: workspace:*
         version: link:../cli
-      cassette-core:
+      agent-cassette-core:
         specifier: workspace:*
         version: link:../core
     devDependencies:

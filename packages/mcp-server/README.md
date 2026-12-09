@@ -1,13 +1,15 @@
-# cassette-mcp-server
+# agent-cassette-mcp-server
 
 MCP server that exposes Cassette to a coding agent. The agent lists cassettes, inspects a run, diffs two, runs a command in record, replay, or hybrid mode, and scaffolds a Vitest regression from a cassette.
 
-Build first. The binary speaks stdio JSON-RPC and does not write to stdout except for protocol messages.
+The published command is `npx -y agent-cassette-mcp-server`. `cassette-mcp-server` is the same binary. In this checkout:
 
 ```bash
 pnpm build
 node packages/mcp-server/dist/bin.js
 ```
+
+The binary speaks stdio JSON-RPC and does not write to stdout except for protocol messages.
 
 ## Tools
 
@@ -27,7 +29,7 @@ The scaffolded test is the zero-config form when it will sit next to `cassettes/
 
 ```ts
 import { expect, test } from "vitest";
-import { withCassette } from "cassette-vitest";
+import { withCassette } from "agent-cassette-vitest";
 import { runAgent } from "./agent.js";
 
 test("regression: read-notes", async () => {

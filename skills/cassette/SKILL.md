@@ -2,14 +2,14 @@
 name: cassette
 description: Reproduce a flaky or broken AI agent run, freeze its LLM and MCP responses into a .cassette.json, iterate with offline replay, and commit a Vitest regression test. Use when a coding agent failed on a step, a tool call drifted, a run is flaky, or the user asks for a cassette, replay, hybrid replay, or an agent regression test.
 license: MIT
-compatibility: Node 20 and pnpm 10. Strict replay needs no LLM API key. Build the repo with pnpm build before using the cassette binary or the MCP server.
+compatibility: Node 20. Strict replay needs no LLM API key. Published CLI is `npx agent-cassette`. Published MCP server is `npx -y agent-cassette-mcp-server`. In this repo, `pnpm build` then `node packages/cli/dist/bin.js`.
 ---
 
 # Cassette regression
 
 Freeze one broken or flaky agent run, then fix it against the recording. Strict replay stays offline. Do not re-record to make a red replay pass unless the user asked to update the fixture.
 
-Use the MCP tools when the `cassette` server is connected: `list_cassettes`, `inspect_cassette`, `diff_cassettes`, `run_cassette`, `scaffold_regression_test`. Otherwise use the `cassette` CLI from `packages/cli/dist/bin.js`.
+Use the MCP tools when the `cassette` server is connected: `list_cassettes`, `inspect_cassette`, `diff_cassettes`, `run_cassette`, `scaffold_regression_test`. Otherwise use `npx agent-cassette`. In this checkout, after `pnpm build`, that binary is `node packages/cli/dist/bin.js`.
 
 ## Steps
 
@@ -23,7 +23,7 @@ Use the MCP tools when the `cassette` server is connected: `list_cassettes`, `in
 
 ```ts
 import { expect, test } from "vitest";
-import { withCassette } from "cassette-vitest";
+import { withCassette } from "agent-cassette-vitest";
 import { runAgent } from "./agent.js";
 
 test("regression: read-notes", async () => {
@@ -45,14 +45,14 @@ test("regression: read-notes", async () => {
 ## CLI equivalents
 
 ```bash
-cassette inspect run.cassette.json
-cassette record --openai-upstream http://127.0.0.1:4010 --mcp-upstream http://127.0.0.1:4011 -- node agent.js
-cassette replay -- node agent.js
-cassette replay --hybrid -- node agent.js
-cassette diff before.cassette.json after.cassette.json
+npx agent-cassette inspect run.cassette.json
+npx agent-cassette record --openai-upstream http://127.0.0.1:4010 --mcp-upstream http://127.0.0.1:4011 -- node agent.js
+npx agent-cassette replay -- node agent.js
+npx agent-cassette replay --hybrid -- node agent.js
+npx agent-cassette diff before.cassette.json after.cassette.json
 ```
 
-Stdio MCP while recording: `--mcp-transport stdio --mcp-command <server>`. The child attaches with `cassette mcp-bridge`.
+`cassette` is the same binary after `npm install --save-dev agent-cassette`. Stdio MCP while recording: `--mcp-transport stdio --mcp-command <server>`. The child attaches with `npx agent-cassette mcp-bridge`.
 
 ## Modes
 

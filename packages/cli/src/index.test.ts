@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createCassette, recordInteraction, writeCassette, type Cassette } from "cassette-core";
+import { createCassette, recordInteraction, writeCassette, type Cassette } from "agent-cassette-core";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runCli } from "./index.js";
@@ -309,7 +309,7 @@ async function release(fixture: Fixture): Promise<void> {
 }
 
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), "cassette-cli-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "agent-cassette-"));
   directories.push(dir);
   return dir;
 }
