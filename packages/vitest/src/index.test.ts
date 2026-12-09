@@ -71,6 +71,21 @@ describe("withCassette", () => {
   it("throws the divergence instead of a generic HTTP error", async () => {
     await expect(withCassette("read-notes", () => ask("other.txt"), { dir })).rejects.toThrow(/CASSETTE DIVERGED/);
   });
+
+  it("injects a tool fault and lets the agent stop instead of failing strict replay", async () => {
+    await withCassette("fault-notes", () => ask(), {
+      dir,
+      openaiUpstream: llmUrl,
+      mcpUpstream: mcpUrl,
+      record: true,
+    });
+    const answer = await withCassette("fault-notes", () => askUntilDenied(), {
+      dir,
+      mode: "replay-strict",
+      faults: ["tool:read_file=error:EACCES"],
+    });
+    expect(answer).toBe("recovered: EACCES");
+  });
 });
 
 const fixtureTest = createCassetteTest("read-notes", fixtureOptions);
@@ -144,6 +159,52 @@ async function ask(file = "notes.txt"): Promise<string> {
     throw new Error("missing final content");
   }
   return content;
+}
+
+async function askUntilDenied(): Promise<string> {
+  const llm = process.env["OPENAI_BASE_URL"];
+  const mcp = process.env["CASSETTE_MCP_URL"];
+  if (llm === undefined || mcp === undefined) {
+    throw new Error("proxy env was not injected");
+  }
+  const headers = {
+    "content-type": "application/json",
+    authorization: "Bearer sk-vitest-demo-secret-value",
+  };
+  const first = await fetch(`${llm}/v1/chat/completions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: "Read notes.txt" }] }),
+  });
+  if (!first.ok) {
+    throw new Error(await first.text());
+  }
+  const firstBody = (await first.json()) as {
+    choices: { message: { tool_calls: { id: string; function: { name: string; arguments: string } }[] } }[];
+  };
+  const call = firstBody.choices[0]?.message.tool_calls[0];
+  if (call === undefined) {
+    throw new Error("missing tool call");
+  }
+  const mcpResponse = await fetch(mcp, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: call.function.name, arguments: { path: "notes.txt" } },
+    }),
+  });
+  if (!mcpResponse.ok) {
+    throw new Error(await mcpResponse.text());
+  }
+  const tool = (await mcpResponse.json()) as { result?: { isError?: boolean; content?: { text?: string }[] } };
+  const text = tool.result?.content?.[0]?.text ?? "";
+  if (tool.result?.isError === true && text.includes("EACCES")) {
+    return "recovered: EACCES";
+  }
+  return text;
 }
 
 async function answerLlm(req: IncomingMessage, res: ServerResponse): Promise<void> {

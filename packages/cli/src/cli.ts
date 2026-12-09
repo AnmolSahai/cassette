@@ -4,10 +4,11 @@ import path from "node:path";
 import { readCassette, type CassetteMode, type McpTransport } from "agent-cassette-core";
 
 import { childEnv, describeMode, modeFromEnv, parseCassetteMode } from "./env.js";
+import { readMcpConfig } from "./mcp-config.js";
 import { resolveCassettePath } from "./paths.js";
 import { openSession, type SessionOptions } from "./session.js";
 import { formatCassetteDiff, formatInspect, type HybridReplayOptions } from "./trajectory.js";
-import { errorMessage } from "./util.js";
+import { errorMessage, isPlainObject } from "./util.js";
 
 export interface CliResult {
   exitCode: number;
@@ -56,6 +57,13 @@ Options:
   --mcp-transport <kind>    stdio or streamable-http. Default: streamable-http.
   --mcp-command <bin>       Upstream MCP command when recording stdio.
   --mcp-arg <arg>           Argument for --mcp-command. Repeatable.
+  --mcp-config <path>       mcp.json with mcpServers. One proxy per server, one
+                            cassette session each. Writes a rewritten config and
+                            sets CASSETTE_MCP_CONFIG. Replay does not start servers.
+  --mcp-config-out <path>   Rewritten config path. Default: <cwd>/.cassette/mcp.json.
+  --fault <spec>            Replay only. Repeatable. tool:<name>=error:<code|message>,
+                            timeout:<ms>, ratelimit, latency:<ms>. Optional @<n> and
+                            server:<name>: prefix. llm=error:529|overloaded, llm=ratelimit.
   --openai-upstream <url>   Record/hybrid target. Default: OPENAI_BASE_URL, then
                             https://api.openai.com. Replay reads this from the file.
   --anthropic-upstream <url>
@@ -67,9 +75,14 @@ Options:
 The child receives CASSETTE_MODE, CASSETTE_PATH, CASSETTE_LLM_BASE_URL,
 OPENAI_BASE_URL, ANTHROPIC_BASE_URL, CASSETTE_MCP_TRANSPORT, and either
 CASSETTE_MCP_URL (streamable HTTP) or CASSETTE_MCP_STDIO_PORT (stdio).
+--mcp-config also sets CASSETTE_MCP_CONFIG to the rewritten mcp.json.
 Point an MCP stdio client at: cassette mcp-bridge
+With --mcp-config, each stdio server in the rewritten file runs the
+cassette bridge: node bridge.mjs --server <name>
+cassette mcp-bridge --server <name> is the same bridge.
 
 A divergent replay prints CASSETTE DIVERGED and exits 1.
+A fault run reports FAULTS and does not fail only because the agent recovers.
 Hybrid replay exits 1 when the tool trajectory or the final state differs.
 `;
 
@@ -96,7 +109,7 @@ async function dispatch(argv: readonly string[], options: CliOptions): Promise<C
     case "inspect":
       return runInspect(rest, options);
     case "mcp-bridge":
-      return runMcpBridge(options);
+      return runMcpBridge(rest, options);
     default:
       return fail(options, `Unknown command "${command}". Run cassette --help.`);
   }
@@ -131,15 +144,28 @@ async function runProxyCommand(
   if (hybridError !== undefined) {
     return fail(options, hybridError);
   }
+  if (command === "record" && parsed.flags.faults.length > 0) {
+    return fail(options, "cassette record does not take --fault. Faults are injected on replay.");
+  }
+  if (parsed.flags.mcpConfigOut !== undefined && parsed.flags.mcpConfig === undefined) {
+    return fail(options, "--mcp-config-out requires --mcp-config.");
+  }
+  if (parsed.flags.mcpConfig !== undefined && (parsed.flags.mcpCommand !== undefined || parsed.flags.mcpArgs.length > 0 || parsed.flags.mcpUpstream !== undefined)) {
+    return fail(options, "Pass either --mcp-config or the single-server --mcp-command and --mcp-upstream flags.");
+  }
   const cwd = path.resolve(parsed.flags.cwd ?? process.cwd());
   const cassettePath = resolveCassettePath(cwd, parsed.flags.cassette, process.env["CASSETTE_PATH"], split.child);
   const mode = modeFor(command, parsed.flags);
-  const session = await openSession(sessionOptions(parsed.flags, cassettePath, mode));
+  const session = await openSession(await sessionOptions(parsed.flags, cassettePath, mode, cwd));
   const sink = createSink(options);
   const banner = [
     `${command === "record" ? "Recording" : command === "replay" ? "Replaying" : "Proxy"} ${cassettePath} (${describeMode(mode)})`,
     session.preloadPath !== undefined ? `LLM preload (${session.llmBaseUrl})` : `LLM ${session.llmBaseUrl}`,
-    session.mcpUrl !== undefined ? `MCP ${session.mcpUrl}` : `MCP stdio port ${session.mcpStdioPort ?? ""}`,
+    session.mcpConfigPath !== undefined
+      ? `MCP config ${session.mcpConfigPath}`
+      : session.mcpUrl !== undefined
+        ? `MCP ${session.mcpUrl}`
+        : `MCP stdio port ${session.mcpStdioPort ?? ""}`,
     "",
   ].join("\n");
   sink.write("stderr", `${banner}\n`);
@@ -250,10 +276,17 @@ async function runInspect(argv: readonly string[], options: CliOptions): Promise
   return ok(options, formatInspect(file, cassette));
 }
 
-async function runMcpBridge(options: CliOptions): Promise<CliResult> {
-  const raw = process.env["CASSETTE_MCP_STDIO_PORT"];
-  if (raw === undefined || !/^\d+$/.test(raw)) {
-    return fail(options, "CASSETTE_MCP_STDIO_PORT is not set. Start cassette record or cassette replay first.");
+async function runMcpBridge(argv: readonly string[], options: CliOptions): Promise<CliResult> {
+  const server = bridgeServer(argv);
+  if (typeof server !== "string" && server !== undefined) {
+    return fail(options, server.error);
+  }
+  const raw = bridgePort(server);
+  if (raw === undefined) {
+    return fail(
+      options,
+      "CASSETTE_MCP_STDIO_PORT is not set. Start cassette record or cassette replay first.",
+    );
   }
   await new Promise<void>((resolve, reject) => {
     const socket = connect(Number(raw), "127.0.0.1");
@@ -272,6 +305,62 @@ async function runMcpBridge(options: CliOptions): Promise<CliResult> {
   return ok(options, "");
 }
 
+function bridgeServer(argv: readonly string[]): string | undefined | { error: string } {
+  let server: string | undefined;
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === undefined) {
+      continue;
+    }
+    if (arg !== "--server") {
+      return { error: `Unknown option "${arg}". cassette mcp-bridge accepts --server <name>.` };
+    }
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith("-")) {
+      return { error: "--server needs the MCP server name." };
+    }
+    server = value;
+    index += 1;
+  }
+  return server;
+}
+
+function bridgePort(server: string | undefined): string | undefined {
+  if (server !== undefined) {
+    const mapped = portFromMap(process.env["CASSETTE_MCP_STDIO_PORTS"], server);
+    if (mapped !== undefined) {
+      return mapped;
+    }
+  }
+  const single = process.env["CASSETTE_MCP_STDIO_PORT"];
+  if (single !== undefined && /^\d+$/.test(single)) {
+    return single;
+  }
+  return undefined;
+}
+
+function portFromMap(raw: string | undefined, server: string): string | undefined {
+  if (raw === undefined || raw.length === 0) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) {
+      return undefined;
+    }
+    const port = parsed[server];
+    if (typeof port === "number" && Number.isInteger(port) && port >= 0) {
+      return String(port);
+    }
+    if (typeof port === "string" && /^\d+$/.test(port)) {
+      return port;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 interface Flags {
   cassette?: string;
   cwd?: string;
@@ -284,6 +373,9 @@ interface Flags {
   anthropicUpstream?: string;
   mcpUpstream?: string;
   description?: string;
+  mcpConfig?: string;
+  mcpConfigOut?: string;
+  faults: string[];
   strict: boolean;
   hybrid: boolean;
   help: boolean;
@@ -296,7 +388,8 @@ interface Flags {
   noColor: boolean;
 }
 
-function sessionOptions(flags: Flags, cassettePath: string, mode: CassetteMode): SessionOptions {
+async function sessionOptions(flags: Flags, cassettePath: string, mode: CassetteMode, cwd: string): Promise<SessionOptions> {
+  const servers = flags.mcpConfig === undefined ? undefined : await readMcpConfig(path.resolve(cwd, flags.mcpConfig));
   return {
     mode,
     cassettePath,
@@ -313,6 +406,14 @@ function sessionOptions(flags: Flags, cassettePath: string, mode: CassetteMode):
     ...(flags.description !== undefined ? { description: flags.description } : {}),
     ...(flags.llmPreload ? { llmPreload: true } : {}),
     ...(flags.hybrid ? { hybrid: compareOptions(flags, process.stderr) } : {}),
+    ...(servers !== undefined
+      ? {
+          mcpServers: servers,
+          mcpConfigDirectory: path.dirname(path.resolve(cwd, flags.mcpConfig ?? cwd)),
+          mcpConfigOut: path.resolve(cwd, flags.mcpConfigOut ?? path.join(".cassette", "mcp.json")),
+        }
+      : {}),
+    ...(flags.faults.length > 0 ? { faultSpecs: flags.faults } : {}),
   };
 }
 
@@ -389,6 +490,7 @@ function splitCommand(argv: readonly string[]): { flags: string[]; child: string
 function parseFlags(args: readonly string[]): { flags: Flags } | { error: string } {
   const flags: Flags = {
     mcpArgs: [],
+    faults: [],
     strict: false,
     hybrid: false,
     help: false,
@@ -449,7 +551,10 @@ function parseFlags(args: readonly string[]): { flags: Flags } | { error: string
       case "--description":
       case "--match":
       case "--ignore-args":
-      case "--read-only": {
+      case "--read-only":
+      case "--mcp-config":
+      case "--mcp-config-out":
+      case "--fault": {
         const value = take(arg);
         if (typeof value !== "string") {
           return value;
@@ -573,6 +678,15 @@ function assignFlag(flags: Flags, arg: string, value: string): { error: string }
       flags.readOnly.push(...items);
       return undefined;
     }
+    case "--mcp-config":
+      flags.mcpConfig = value;
+      return undefined;
+    case "--mcp-config-out":
+      flags.mcpConfigOut = value;
+      return undefined;
+    case "--fault":
+      flags.faults.push(value);
+      return undefined;
     default:
       return { error: `Unknown option "${arg}".` };
   }

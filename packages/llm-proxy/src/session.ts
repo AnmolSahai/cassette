@@ -34,6 +34,7 @@ import { runAsUpstream } from "./als.js"
 import { assertNever } from "./assertNever.js"
 import { concatBytes, contentTypeOf, decodeHttpBody, encodeHttpBody, isEventStream, toBytes } from "./body.js"
 import { LlmProxyError } from "./errors.js"
+import { llmFaultResponse, llmRecoveryBody, selectLlmFault, type FaultRecovery, type LlmFault, type LlmFaultEvent } from "./faults.js"
 import { collectResponseHeaders, flattenHeaders, forwardRequestHeaders } from "./headers.js"
 import {
   SUPPORTED_LLM_PATHS,
@@ -107,6 +108,10 @@ export interface LlmSessionOptions {
   sharedWriter?: boolean
   /** Replay writes consumed LLM seqs here so the parent process can see them. */
   consumedPath?: string
+  /** Replay-only. `llm=error:529|overloaded` and `llm=ratelimit`. */
+  faults?: readonly LlmFault[]
+  /** Shared with the MCP proxies. A mutating fault opens the recovery path. */
+  recovery?: FaultRecovery
 }
 
 interface ChunkArrival {
@@ -143,6 +148,10 @@ export class LlmSession {
   private readonly onFailure: ((error: Error) => void) | undefined
   private readonly consumedPath: string | undefined
   private failureNoted = false
+  private readonly faults: readonly LlmFault[]
+  private readonly recovery: FaultRecovery | undefined
+  private readonly faultEvents: LlmFaultEvent[] = []
+  private llmCalls = 0
   private readonly startedAt = performance.now()
   private lock: Promise<void> = Promise.resolve()
   private readonly pending = new Set<Promise<void>>()
@@ -164,6 +173,8 @@ export class LlmSession {
     this.sink = sink
     this.onFailure = options.onFailure
     this.consumedPath = options.consumedPath
+    this.faults = options.faults ?? []
+    this.recovery = options.recovery
   }
 
   static async open(options: LlmSessionOptions): Promise<LlmSession> {
@@ -201,6 +212,10 @@ export class LlmSession {
     return this.matchState.consumed
   }
 
+  getFaults(): readonly LlmFaultEvent[] {
+    return this.faultEvents
+  }
+
   /**
    * Record, replay, or forward one LLM call.
    * Pass the raw request. Headers are not stripped and JSON strings are not reparsed.
@@ -234,8 +249,13 @@ export class LlmSession {
         return this.replay(prepared)
       case "record":
         return this.live(prepared, true)
-      case "replay-hybrid":
+      case "replay-hybrid": {
+        const fault = this.nextLlmFault()
+        if (fault !== undefined) {
+          return this.emitLlmFault(fault.fault, fault.occurrence)
+        }
         return this.live(prepared, this.outputPath !== undefined || this.sink !== undefined)
+      }
       default:
         return assertNever(this.mode)
     }
@@ -258,6 +278,7 @@ export class LlmSession {
   }
 
   private async replay(prepared: PreparedCall): Promise<LlmDispatchResult> {
+    const pending = this.nextLlmFault()
     let interaction: Interaction
     try {
       interaction = await this.exclusive(async () => {
@@ -276,9 +297,18 @@ export class LlmSession {
         return matched.interaction
       })
     } catch (error) {
+      if (this.recovery?.active() === true && error instanceof CassetteMismatchError) {
+        if (pending !== undefined) {
+          return this.emitLlmFault(pending.fault, pending.occurrence)
+        }
+        return this.recoveryResponse()
+      }
       const enriched = enrichLlmMismatch(error, this.cassette, prepared.request)
       this.noteFailure(enriched)
       throw enriched
+    }
+    if (pending !== undefined) {
+      return this.emitLlmFault(pending.fault, pending.occurrence)
     }
     if (interaction.kind !== "llm") {
       throw new LlmProxyError("Strict replay matched a non-LLM interaction")
@@ -396,6 +426,54 @@ export class LlmSession {
       },
     })
     return { status: upstream.status, headers, body: stream }
+  }
+
+  /**
+   * Count this replayed LLM call. The fault, when one matches, is applied
+   * only after the pool match succeeds, or while answering a recovery call.
+   */
+  private nextLlmFault(): { fault: LlmFault; occurrence: number } | undefined {
+    if (this.mode === "record" || this.faults.length === 0) {
+      return undefined
+    }
+    const occurrence = this.llmCalls + 1
+    this.llmCalls = occurrence
+    const fault = selectLlmFault(this.faults, occurrence)
+    if (fault === undefined) {
+      return undefined
+    }
+    return { fault, occurrence }
+  }
+
+  private emitLlmFault(fault: LlmFault, occurrence: number): LlmDispatchResult {
+    const response = llmFaultResponse(fault, occurrence)
+    this.faultEvents.push(response.event)
+    this.recovery?.activate()
+    const bytes = Buffer.from(response.body)
+    return {
+      status: response.status,
+      headers: response.headers,
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes)
+          controller.close()
+        },
+      }),
+    }
+  }
+
+  private recoveryResponse(): LlmDispatchResult {
+    const bytes = Buffer.from(llmRecoveryBody())
+    return {
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes)
+          controller.close()
+        },
+      }),
+    }
   }
 
   private noteFailure(error: Error): void {

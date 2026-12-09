@@ -1,0 +1,12 @@
+{
+  "name": "cassette-example-multi-mcp",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "One agent, three MCP servers, recorded and replayed through Cassette",
+  "dependencies": {
+    "@ai-sdk/mcp": "^2.0.110",
+    "@langchain/mcp-adapters": "^2.0.3",
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  }
+}

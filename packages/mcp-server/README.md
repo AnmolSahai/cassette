@@ -23,7 +23,7 @@ The binary speaks stdio JSON-RPC and does not write to stdout except for protoco
 
 `replay` is offline. `hybrid` serves MCP from the cassette and lets the LLM call go upstream, then compares the tool trajectory and the final state. A divergent run returns `status: "diverged"` and a summary line. It does not rewrite the cassette.
 
-`run_cassette` takes an argv array. It does not use a shell. `mcpArgs` entries cannot start with `-`, matching the CLI. The command is killed at `timeoutMs` (default 120000, max 600000).
+`run_cassette` takes an argv array. It does not use a shell. `mcpArgs` entries cannot start with `-`, matching the CLI. `mcpConfig` is an mcp.json path. `fault` is a list of replay specs such as `tool:write_file=error:EACCES` or `llm=error:529|overloaded`. The command is killed at `timeoutMs` (default 120000, max 600000).
 
 The scaffolded test is the zero-config form when it will sit next to `cassettes/<name>.cassette.json`:
 

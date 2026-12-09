@@ -36,6 +36,10 @@ export function proxyEnv(input: {
   mcpTransport: "stdio" | "streamable-http";
   mcpUrl?: string;
   mcpStdioPort?: number;
+  /** Rewritten mcp.json. The child loads this instead of its own server list. */
+  mcpConfigPath?: string;
+  /** JSON map of server name to stdio bridge port, for cassette mcp-bridge --server. */
+  mcpStdioPorts?: Readonly<Record<string, number>>;
   /** Fetch preload. Base URLs stay on the public origins so the interceptor can see them. */
   preload?: {
     openaiUpstream: string;
@@ -59,6 +63,12 @@ export function proxyEnv(input: {
   }
   if (input.mcpStdioPort !== undefined) {
     env["CASSETTE_MCP_STDIO_PORT"] = String(input.mcpStdioPort);
+  }
+  if (input.mcpConfigPath !== undefined) {
+    env["CASSETTE_MCP_CONFIG"] = input.mcpConfigPath;
+  }
+  if (input.mcpStdioPorts !== undefined && Object.keys(input.mcpStdioPorts).length > 0) {
+    env["CASSETTE_MCP_STDIO_PORTS"] = JSON.stringify(input.mcpStdioPorts);
   }
   if (input.preload !== undefined) {
     env["CASSETTE_SHARED_WRITER"] = "1";

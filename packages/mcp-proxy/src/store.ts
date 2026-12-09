@@ -29,6 +29,15 @@ import {
 
 import { assertNever } from "./assertNever.js";
 import { McpProxyError } from "./errors.js";
+import {
+  describeToolFault,
+  selectToolFault,
+  toolCallName,
+  toolFaultBody,
+  type FaultRecovery,
+  type ToolFault,
+  type ToolFaultEvent,
+} from "./faults.js";
 import { headerValue } from "./headers.js";
 import {
   idKey,
@@ -70,6 +79,10 @@ export interface ReplayOutcome {
   status: number;
   headers: Record<string, string>;
   sse: boolean;
+  /** Wait this long before writing the outcome. */
+  delayMs?: number;
+  /** After the delay, close the response without a JSON-RPC body. */
+  drop?: boolean;
 }
 
 export interface Began {
@@ -114,6 +127,9 @@ export interface StoreOptions {
   onFailure?: (error: Error) => void;
   sink?: CassetteSink;
   observeSink?: CassetteSink;
+  faults?: readonly ToolFault[];
+  serverName?: string;
+  recovery?: FaultRecovery;
 }
 
 export class CassetteStore {
@@ -143,6 +159,11 @@ export class CassetteStore {
   private nextNotification = 1;
   private failure: Error | undefined;
   private writeQueue: Promise<void> = Promise.resolve();
+  private readonly faults: readonly ToolFault[];
+  private readonly serverName: string | undefined;
+  private readonly recovery: FaultRecovery | undefined;
+  private readonly toolCounts = new Map<string, number>();
+  private readonly applied: ToolFaultEvent[] = [];
 
   private constructor(private readonly options: StoreOptions) {
     this.mode = options.mode;
@@ -153,6 +174,9 @@ export class CassetteStore {
     this.sink = options.sink;
     this.observeSink = options.observeSink;
     this.pinned = options.sessionId;
+    this.faults = options.faults ?? [];
+    this.serverName = options.serverName;
+    this.recovery = options.recovery;
   }
 
   static async open(options: StoreOptions): Promise<CassetteStore> {
@@ -213,6 +237,10 @@ export class CassetteStore {
       seqs.push(...state.consumed);
     }
     return seqs;
+  }
+
+  getFaults(): readonly ToolFaultEvent[] {
+    return this.applied;
   }
 
   async flush(): Promise<void> {
@@ -401,37 +429,56 @@ export class CassetteStore {
       };
     }
     this.noteRequestedProtocol(sessionId, input.wire);
-    const matched = assertMatch(
-      this.requireCassette(),
-      this.stateFor(sessionId),
-      {
-        kind: "mcp",
-        transport: this.transport,
-        session: this.sessionMeta(sessionId),
-        direction: "client-to-server",
-        message: input.wire.message,
-        ...(input.http !== undefined && this.transport === "streamable-http"
-          ? {
-              http: {
-                request: {
-                  method: input.http.method,
-                  url: input.http.url,
-                  headers: input.http.headers,
+    const call = this.noteToolCall(input.wire);
+    const selected =
+      call === undefined ? undefined : selectToolFault(this.faults, this.serverName, call.tool, call.occurrence);
+    let matched: { interaction: McpInteraction; state: MatchState } | undefined;
+    try {
+      const result = assertMatch(
+        this.requireCassette(),
+        this.stateFor(sessionId),
+        {
+          kind: "mcp",
+          transport: this.transport,
+          session: this.sessionMeta(sessionId),
+          direction: "client-to-server",
+          message: input.wire.message,
+          ...(input.http !== undefined && this.transport === "streamable-http"
+            ? {
+                http: {
+                  request: {
+                    method: input.http.method,
+                    url: input.http.url,
+                    headers: input.http.headers,
+                  },
                 },
-              },
-            }
-          : {}),
-      },
-      { mode: "strict", ...(this.rules !== undefined ? { rules: this.rules } : {}) },
-    );
-    this.matchState.set(sessionId, matched.state);
-    if (matched.interaction.kind !== "mcp") {
-      throw new McpProxyError(`Matcher returned a ${matched.interaction.kind} frame for an MCP request`);
+              }
+            : {}),
+        },
+        { mode: "strict", ...(this.rules !== undefined ? { rules: this.rules } : {}) },
+      );
+      if (result.interaction.kind !== "mcp") {
+        throw new McpProxyError(`Matcher returned a ${result.interaction.kind} frame for an MCP request`);
+      }
+      matched = { interaction: result.interaction, state: result.state };
+      this.matchState.set(sessionId, result.state);
+    } catch (error) {
+      if (!(this.recovery?.active() === true && error instanceof CassetteMismatchError)) {
+        throw error;
+      }
+      if (selected !== undefined && selected.action !== "latency" && call !== undefined) {
+        return this.applyFault(sessionId, input.wire, selected, call.occurrence);
+      }
+      return unrecordedOutcome(sessionId, input.wire);
     }
     const frame = matched.interaction;
     this.noteNegotiatedProtocol(sessionId, frame);
     if (frame.http?.response !== undefined) {
       this.bindHeaders(sessionId, frame.http.response.headers);
+    }
+    if (selected !== undefined && call !== undefined && selected.action !== "latency") {
+      this.observeFrame(frame);
+      return this.applyFault(sessionId, input.wire, selected, call.occurrence);
     }
     this.observeFrame(frame);
     const prelude = this.takeInline(sessionId, "before", frame.seq);
@@ -448,6 +495,10 @@ export class CassetteStore {
     }
     const body = responseBody(frame, input.wire.message.id);
     const sse = wantsSse(frame, prelude, postlude);
+    const latency = selected?.action === "latency" ? selected.ms : undefined;
+    if (selected?.action === "latency" && call !== undefined) {
+      this.applied.push(describeToolFault(selected, this.serverName, call.occurrence));
+    }
     return {
       sessionId,
       prelude,
@@ -456,6 +507,47 @@ export class CassetteStore {
       status: frame.http?.response?.status ?? 200,
       headers: frame.http?.response?.headers ?? {},
       sse,
+      ...(latency !== undefined && latency > 0 ? { delayMs: latency } : {}),
+    };
+  }
+
+  private noteToolCall(wire: WireMessage): { tool: string; occurrence: number } | undefined {
+    if (wire.type !== "request") {
+      return undefined;
+    }
+    const tool = toolCallName(wire.message.method, wire.message.params);
+    if (tool === undefined) {
+      return undefined;
+    }
+    const occurrence = (this.toolCounts.get(tool) ?? 0) + 1;
+    this.toolCounts.set(tool, occurrence);
+    return { tool, occurrence };
+  }
+
+  private applyFault(
+    sessionId: string,
+    wire: WireMessage,
+    fault: ToolFault,
+    occurrence: number,
+  ): ReplayOutcome {
+    this.applied.push(describeToolFault(fault, this.serverName, occurrence));
+    if (fault.action !== "latency") {
+      this.recovery?.activate();
+    }
+    if (wire.type !== "request") {
+      throw new McpProxyError("Tool faults apply to tools/call requests");
+    }
+    const body = toolFaultBody(fault, wire.message.id);
+    return {
+      sessionId,
+      prelude: [],
+      ...(body.json !== undefined ? { response: { json: body.json } } : {}),
+      postlude: [],
+      status: body.status,
+      headers: body.headers,
+      sse: false,
+      ...(body.delayMs !== undefined && body.delayMs > 0 ? { delayMs: body.delayMs } : {}),
+      ...(body.drop === true ? { drop: true } : {}),
     };
   }
 
@@ -873,6 +965,37 @@ interface CommitInput {
   protocolVersion: string | undefined;
   http?: HttpEnvelope;
   instant?: boolean;
+}
+
+function unrecordedOutcome(sessionId: string, wire: WireMessage): ReplayOutcome {
+  if (wire.type !== "request") {
+    return {
+      sessionId,
+      prelude: [],
+      postlude: [],
+      status: 202,
+      headers: {},
+      sse: false,
+    };
+  }
+  return {
+    sessionId,
+    prelude: [],
+    response: {
+      json: JSON.stringify({
+        jsonrpc: "2.0",
+        id: wire.message.id,
+        result: {
+          content: [{ type: "text", text: "cassette: not in the recording" }],
+          isError: true,
+        },
+      }),
+    },
+    postlude: [],
+    status: 200,
+    headers: { "content-type": "application/json" },
+    sse: false,
+  };
 }
 
 function responseBody(frame: McpInteraction, liveId: JsonRpcId): ReplayBody {

@@ -7,3 +7,4 @@ coverage/
 .env.*
 benchmarks/fake-cassettes/
 benchmarks/results/fake.json
+.cassette/
