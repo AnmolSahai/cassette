@@ -1,0 +1,18 @@
+{
+  "name": "cassette-example-realistic-suite",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "A multi-step support-ops agent recorded against three MCP reference servers",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server-everything": "^2.4.1",
+    "@modelcontextprotocol/server-filesystem": "^2.4.2",
+    "@modelcontextprotocol/server-memory": "^2.2.3",
+    "agent-cassette": "workspace:*",
+    "agent-cassette-core": "workspace:*",
+    "agent-cassette-vitest": "workspace:*",
+    "openai": "7.71.0"
+  }
+}

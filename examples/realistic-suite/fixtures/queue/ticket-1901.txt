@@ -1,0 +1,4 @@
+Ticket: 1901
+Account: Brightleaf
+Symptom: Invoice 441 is missing the tax line.
+Priority: 4/1

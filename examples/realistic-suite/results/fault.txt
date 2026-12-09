@@ -1,0 +1,13 @@
+$ node packages/cli/dist/bin.js replay \
+    --cwd examples/realistic-suite \
+    --cassette cassettes/write-recover.cassette.json \
+    --mcp-config mcp.json \
+    --fault tool:write_file=error:EACCES \
+    -- node --import tsx recover.ts
+
+recovered: write_file denied (EACCES)
+
+FAULTS
+  filesystem tool write_file call 1: error EACCES
+  filesystem tool write_file call 2: error EACCES
+Strict replay did not fail on the recovery path after these faults.

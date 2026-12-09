@@ -6,6 +6,7 @@ on:
     branches:
       - "bench/**"
       - "cursor/openai-live-4cb5"
+      - "cursor/realistic-suite-9249"
     paths-ignore:
       - "docs/**"
       - "benchmarks/cassettes/**"
@@ -168,3 +169,66 @@ jobs:
             benchmarks/results/openai-live.json
             benchmarks/cassettes/openai-filesystem.cassette.json
           if-no-files-found: error
+
+  realistic-suite:
+    name: realistic suite
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'cursor/realistic-suite-9249'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require API keys
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "${ANTHROPIC_API_KEY}" ]; then
+            echo "::error::ANTHROPIC_API_KEY repository secret is missing."
+            exit 1
+          fi
+          if [ -z "${OPENAI_API_KEY}" ]; then
+            echo "::error::OPENAI_API_KEY repository secret is missing."
+            exit 1
+          fi
+          echo "ANTHROPIC_API_KEY and OPENAI_API_KEY are set."
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Record or replay the realistic suite
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: pnpm exec tsx examples/realistic-suite/measure.ts
+
+      - name: Scan cassettes for secrets
+        id: scan
+        if: always()
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: pnpm exec tsx benchmarks/src/scan.ts
+
+      - name: Upload results
+        if: always() && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: realistic-suite
+          path: |
+            examples/realistic-suite/cassettes
+            examples/realistic-suite/results
+          if-no-files-found: warn

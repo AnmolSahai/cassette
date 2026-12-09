@@ -1,0 +1,4 @@
+Ticket: 1842
+Account: Northwind
+Symptom: Password reset email never arrives.
+Priority: 2/5
