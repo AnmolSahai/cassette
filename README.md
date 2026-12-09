@@ -1,70 +1,164 @@
-# Cassette
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
+    <img alt="Cassette, drawn as a compact tape labeled Agent Run. It records LLM and MCP calls." src="assets/banner-light.svg" width="720" />
+  </picture>
+</p>
 
-Cassette records an AI agent run — LLM HTTP calls and MCP tool calls — into one `.cassette.json` file and replays it offline.
+<h1 align="center">Cassette</h1>
+
+<p align="center">Record your AI agent once. Replay it forever — deterministic, free, offline.</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/agent-cassette"><img alt="npm package agent-cassette 0.1.0" src="https://img.shields.io/badge/npm-0.1.0-44403c?logo=npm&amp;logoColor=white" /></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-44403c" /></a>
+  <a href="https://github.com/AnmolSahai/cassette/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/AnmolSahai/cassette/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://nodejs.org/"><img alt="Node.js 20 or newer" src="https://img.shields.io/badge/node-%E2%89%A520-44403c?logo=nodedotjs&amp;logoColor=white" /></a>
+  <a href="docs/agents.md"><img alt="MCP, stdio and streamable HTTP" src="https://img.shields.io/badge/MCP-stdio%20%2B%20HTTP-44403c" /></a>
+</p>
+
+Cassette records an AI agent run — LLM calls to Anthropic or OpenAI, and MCP tool calls — into one redacted `.cassette.json`, then plays that file back without the network.
+
+## Why
+
+A test that calls a live model can take a different path each time. It spends money, it waits on the network, and it can change a real system. Cassette records that run once. Strict replay serves the recorded responses, in order, and fails if the agent asks for something else.
+
+| | Live run | Cassette replay |
+| --- | --- | --- |
+| Determinism | The model can pick another tool, or another sentence | Strict replay returns the recorded bytes, in order |
+| Cost | You pay for every token | Strict replay spends $0 |
+| Speed | Seconds, plus the model | Tens of milliseconds in Vitest. About a second from the CLI, because the process still starts |
+| Side effects | Tools hit real systems | Nothing upstream is called |
+| Offline and CI | Needs a network and API keys | Runs with the network off, and with no API key |
+
+Strict replay is the default. Hybrid replay is the other mode: tools come from the file, the model is called live, and the run fails if the tool trajectory or the final state changed. Hybrid still costs money.
+
+## Who it's for
+
+**AI product engineers** testing an agent against a model and its tools, who want a regression that does not flake, bill, or touch production.
+
+**MCP server and tool authors** who want a client session frozen, then replayed while the server changes.
+
+**AI coding agents** that can install an MCP server, follow a skill, and turn a broken run into a Vitest test. That setup is [below](#for-ai-coding-agents).
 
 ## Quick start
 
-Node 20 or newer.
+Node 20 or newer. `cassette` and `agent-cassette` are the same command.
+
+`agent-cassette` 0.1.0 is not on npm yet, so the install below returns 404 until the [Release](.github/workflows/release.yml) workflow publishes it. The folding checkout under this section runs today.
 
 ```bash
-npm install --save-dev agent-cassette agent-cassette-vitest
+npm i -D agent-cassette
+npx agent-cassette record --cassette agent.cassette.json -- node agent.js
+npx agent-cassette replay --cassette agent.cassette.json -- node agent.js
+npx agent-cassette replay --hybrid --cassette agent.cassette.json -- node agent.js
+npx agent-cassette diff before.cassette.json after.cassette.json
 ```
 
-Record a live run, then replay it without calling the model or the MCP server. The child receives `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` pointed at a local proxy, and `CASSETTE_MCP_URL` pointed at the MCP proxy. `cassette` and `agent-cassette` are the same command.
+The `--` is required. It splits Cassette's flags from the agent command. Replay is strict unless you pass `--hybrid`. `record` does not take `--strict` or `--hybrid`. The file defaults to `<cwd>/<script>.cassette.json`.
+
+The child receives `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL` pointed at the LLM proxy, and either `CASSETTE_MCP_URL` (Streamable HTTP, the default) or `CASSETTE_MCP_STDIO_PORT` (STDIO). On record, the OpenAI upstream defaults to `OPENAI_BASE_URL`, then `https://api.openai.com`. Streamable HTTP MCP needs `--mcp-upstream` while recording. STDIO recording is `--mcp-transport stdio --mcp-command <bin>`, with repeatable `--mcp-arg`. Strict replay reads upstreams from the file and does not connect to them. A mismatch prints `CASSETTE DIVERGED` and exits 1. Hybrid exits 1 when the tool trajectory or the final state differs.
+
+`npx agent-cassette inspect agent.cassette.json` prints the sessions, the tool steps, and the final state.
+
+### Vitest
 
 ```bash
-npx agent-cassette record --mcp-upstream http://127.0.0.1:4011 -- node agent.js
-npx agent-cassette replay -- node agent.js
+npm i -D agent-cassette-vitest
 ```
 
-Recording needs the model API key and, for Streamable HTTP, the upstream MCP URL. Replay is strict: a request or tool argument that does not match the recording exits 1 with `CASSETTE DIVERGED`. The file defaults to `<cwd>/<script>.cassette.json`.
-
-A Vitest test records when `cassettes/<name>.cassette.json` is missing and replays it otherwise. Strict replay needs no API key.
+`withCassette` records when `cassettes/<name>.cassette.json` is missing and replays it otherwise. The file sits next to the test. Strict replay needs no API key.
 
 ```ts
 import { expect, test } from "vitest";
 import { withCassette } from "agent-cassette-vitest";
 import { runAgent } from "./agent.js";
 
+// cassettes/read-notes.cassette.json beside this file.
+// A missing file records. The next run replays strict, with no API key.
 test("reads a file", async () => {
   const { answer } = await withCassette("read-notes", () => runAgent());
   expect(answer).toBe("notes.txt says hello");
 });
 ```
 
-The example in this repo is [`examples/notes-agent`](examples/notes-agent/README.md). `pnpm demo` prints the recorded upstream time next to an offline replay. `npx agent-cassette --help` lists every flag, including `--hybrid`, `--mcp-transport stdio`, and `--llm-preload`.
+The same test is in [`examples/notes-agent`](examples/notes-agent/README.md). `runAgent` returns `{ answer }`.
 
-## Benchmarks
+<details>
+<summary>Try it in 30 seconds</summary>
 
-Five real TypeScript agents were recorded against official MCP reference servers and `claude-haiku-4-5`, then strict-replayed with the model and the MCP server not contacted. Strict replay was exact on all five: same answer, exit 0.
+Node 20 or newer, and pnpm 10. `pnpm demo` builds the repo, records the notes agent against local fixtures, and replays that recording in-process. No API key.
 
-Whole-process replay was 2.0× to 4.0× faster than the live run (0.9s–1.8s versus 2.7s–3.9s). That clock includes starting Node. The Vitest adapter does not start a child process and finishes in tens of milliseconds.
+```bash
+git clone https://github.com/AnmolSahai/cassette.git
+cd cassette
+pnpm install && pnpm demo
+```
 
-The five recordings cost $0.015893. The workflow that recorded them and also ran hybrid replay cost $0.030678, about three cents. Strict replay spends $0. On that run hybrid matched four of five; a later run matched the fifth as well. Hybrid calls the model again, so it is not the offline regression. The table, cassettes, and reproduce steps are in [docs/benchmarks.md](docs/benchmarks.md). The numbers are from [benchmark run 48164137881](https://github.com/AnmolSahai/cassette/actions/runs/48164137881).
+</details>
+
+## Record, then replay
+
+<p align="center">
+  <img alt="Terminal from pnpm demo. Live wall clock 1286ms, replay wall clock 12ms." src="assets/demo-terminal.svg" width="720" />
+</p>
+
+That frame is one `pnpm demo` run. The fixtures wait 300 ms on each exchange. The output was:
+
+```text
+answer: notes.txt says hello
+recorded upstream: 1224ms
+live wall clock: 1286ms
+replay wall clock: 12ms
+```
+
+A second run on the same machine printed 1268 ms live and 13 ms replay. The committed cassette's upstream time is 1,219 ms (`cassette inspect` on `examples/notes-agent/cassettes/read-notes.cassette.json`). The 12 ms figure is in-process. `npx agent-cassette replay` still starts Node. A CLI replay of the notes agent finished in 0.26 s, and the five benchmark agents took 0.9 s to 1.8 s. The Vitest adapter does not start a child process. The notes test replayed in 53 ms.
 
 ## How it works
 
-A cassette is plain JSON with stable key order. A one-line change in a tool argument is a one-line Git diff.
+On record, the agent talks to Cassette's proxies. The LLM proxy forwards to Anthropic or OpenAI. The MCP proxy forwards to the server, over STDIO or Streamable HTTP. Both write into one `.cassette.json`, in commit order, with secrets redacted. On replay, the proxies answer from that file and do not call upstream.
 
-`agent-cassette-core` is the format, the hash chain, and redaction. It does not open a socket. `agent-cassette-llm-proxy` records OpenAI and Anthropic HTTP, including server-sent events. `agent-cassette-mcp-proxy` records STDIO and Streamable HTTP JSON-RPC. The CLI runs a child process against both proxies. The Vitest adapter opens the same session inside the test. LLM and MCP frames share one writer, so they stay in commit order in a single file.
+```mermaid
+flowchart LR
+  Agent[Agent] --> Proxies[Cassette proxies]
+  Proxies -->|record| Models[Anthropic and OpenAI]
+  Proxies -->|record| Tools[MCP servers]
+  Proxies -->|write| Tape[".cassette.json"]
+  Tape -->|replay| Proxies
+```
 
 | Mode | What it does |
 | --- | --- |
-| `record` | Run the agent against the real network. Redact secrets, then append each exchange. |
-| `replay-strict` | 100% offline. Serve recorded responses in order. Fail if a request or tool argument diverges. |
-| `replay-hybrid` | Serve MCP from the cassette. Let LLM calls go live, then compare the tool trajectory and the final state. |
+| `record` | Run the agent against the network. Redact, then append each exchange. |
+| `replay-strict` | Serve the recording, in order. Fail if a request or a tool argument diverges. |
+| `replay-hybrid` | Serve MCP from the file. Call the LLM live. Compare the tool trajectory and the final state. |
 
-Strict is the default. Hybrid can split the two kinds of traffic because each MCP session and each model provider has its own hash chain. JSON-RPC ids are not part of the match. Auth headers are redacted before the file is written. Loopback LLM URLs are stored as the public provider origin (`https://api.openai.com` or `https://api.anthropic.com`), so a later replay still matches after the listen port changes. MCP calls match on the cassette session id (`mcp-1` by default), not the live `Mcp-Session-Id`.
+LLM and MCP traffic can be split on hybrid replay because each provider and each MCP session has its own hash chain. JSON-RPC ids are not part of the match. Loopback LLM URLs are stored as `https://api.openai.com` or `https://api.anthropic.com`, so a later replay still matches after the listen port changes. The format is version 1. See [docs/cassette-format.md](docs/cassette-format.md).
 
-An agent that calls `https://api.openai.com` with no base-URL setting can use `npx agent-cassette record --llm-preload` instead of the HTTP proxy. Use one of those, not both. The format is version 1. Details are in [docs/cassette-format.md](docs/cassette-format.md).
+## Benchmarks
 
-## AI coding agents
+Five real TypeScript agents were recorded against the official MCP reference servers and `claude-haiku-4-5`, then strict-replayed with the model and the MCP server not contacted. Strict replay was exact on all five: same answer, exit 0. Hybrid matched 4 of 5 on that run. `memory-ai` skipped `search_nodes`. A later run matched that one too. The full table is [docs/benchmarks.md](docs/benchmarks.md). Numbers are from [benchmark run 48164137881](https://github.com/AnmolSahai/cassette/actions/runs/48164137881).
 
-`agent-cassette-mcp-server` gives a coding agent five tools: list cassettes, inspect a run, diff two files, record or replay a command, and scaffold a Vitest regression. After the package is on npm:
+| Agent | What it is | Strict | Hybrid |
+| --- | --- | --- | --- |
+| `filesystem-sdk` | Anthropic SDK, stdio filesystem | exact | exact |
+| `memory-ai` | Vercel AI SDK, memory server | exact | missed `search_nodes` |
+| `everything-langchain` | LangChain, everything server | exact | exact |
+| `http-memory` | Anthropic SDK, streamable HTTP | exact | exact |
+| `sequential-sdk` | Anthropic SDK, sequential thinking | exact | exact |
+
+The five recordings cost $0.015893. Record plus hybrid on that workflow cost $0.030678, about three cents. Strict replay spends $0. Whole-process replay was 0.9 s to 1.8 s, against 2.7 s to 3.9 s live. That clock includes starting Node. The Vitest adapter is the path that finishes in tens of milliseconds.
+
+## For AI coding agents
+
+`agent-cassette-mcp-server` exposes five tools: list cassettes, inspect a run, diff two files, record or replay a command, and scaffold a Vitest regression. For a project outside this repo, after the package is on npm:
 
 ```bash
 npx -y agent-cassette-mcp-server
 ```
+
+Claude Code (`.mcp.json`), Cursor (`.cursor/mcp.json`), and Windsurf (`~/.codeium/windsurf/mcp_config.json`) take the same server:
 
 ```json
 {
@@ -77,24 +171,62 @@ npx -y agent-cassette-mcp-server
 }
 ```
 
-[skills/cassette/SKILL.md](skills/cassette/SKILL.md) is the workflow: find or record the broken run, freeze it, scaffold a test, replay offline until it passes, commit the cassette and the test. The same text is at [SKILL.md](SKILL.md). [docs/agents.md](docs/agents.md) maps `llms.txt`, `evaluate.md`, and the Claude Code, Cursor, and Windsurf configs. In this checkout, before the first publish, those configs start `node packages/mcp-server/dist/bin.js`.
+In this checkout, before that publish, the committed configs start `node packages/mcp-server/dist/bin.js`. Claude Code's project file is [`.mcp.json`](.mcp.json). Cursor's is [`.cursor/mcp.json`](.cursor/mcp.json) (`${workspaceFolder}`). Windsurf's snippet is [`plugins/windsurf/mcp_config.json`](plugins/windsurf/mcp_config.json). `claude --plugin-dir .` loads the plugin from this repo. The map is [docs/agents.md](docs/agents.md).
 
-## Packages
+The workflow an agent should follow is [skills/cassette/SKILL.md](skills/cassette/SKILL.md) (the same text as [SKILL.md](SKILL.md)): find or record the broken run, freeze it, scaffold a test, replay offline until it passes, commit the cassette and the test. [llms.txt](llms.txt) is the one-screen spec. [evaluate.md](evaluate.md) is the mode picker.
+
+<details>
+<summary>Packages</summary>
+
+All six are version 0.1.0 and are not published yet. The root package and `benchmarks` stay private.
 
 | Package | What it is |
 | --- | --- |
-| `agent-cassette` | The `cassette` and `agent-cassette` binaries: record, replay, diff, inspect. |
-| `agent-cassette-core` | Schema, read/write, canonical hashing, strict and hash matching, redaction. |
-| `agent-cassette-mcp-proxy` | STDIO and Streamable HTTP proxy. Parsed JSON-RPC only. |
-| `agent-cassette-llm-proxy` | OpenAI and Anthropic HTTP proxy, including SSE assembly. |
-| `agent-cassette-vitest` | `withCassette`. Records when the file is missing. |
-| `agent-cassette-mcp-server` | MCP server for coding agents. |
+| [`agent-cassette`](packages/cli) | The `cassette` and `agent-cassette` binaries: record, replay, diff, inspect. |
+| [`agent-cassette-core`](packages/core) | Schema, read and write, canonical hashing, strict and hash matching, redaction. No network. |
+| [`agent-cassette-mcp-proxy`](packages/mcp-proxy) | STDIO and Streamable HTTP. Parsed JSON-RPC only. |
+| [`agent-cassette-llm-proxy`](packages/llm-proxy) | OpenAI and Anthropic HTTP, including server-sent events. |
+| [`agent-cassette-vitest`](packages/vitest) | `withCassette`. Records when the file is missing. |
+| [`agent-cassette-mcp-server`](packages/mcp-server) | MCP server for coding agents. Bins `agent-cassette-mcp-server` and `cassette-mcp-server`. |
 
 Change the format in `agent-cassette-core` and bump `CASSETTE_VERSION`. The other packages should call `recordInteraction`, `assertMatch`, and `assertIntegrity` instead of inventing a second schema.
 
-## Development
+</details>
 
-This repository uses pnpm 10. The root package and `benchmarks` stay private.
+<details>
+<summary>Cassette format</summary>
+
+A cassette is version `1` JSON. Keys are written in a stable order, so a one-line change in a tool argument is a one-line Git diff. `version`, `name`, and `interactions` are the top level. Each frame is an LLM call or an MCP JSON-RPC exchange, with timing and a hash chain. Auth headers are stored as `[REDACTED]`.
+
+The field list, a worked example, and the match rules are in [docs/cassette-format.md](docs/cassette-format.md).
+
+</details>
+
+<details>
+<summary>Secret redaction</summary>
+
+Before the file is written, default rules replace common API keys and auth material with `[REDACTED]`. That covers authorization headers (`authorization`, `x-api-key`, `cookie`, and the usual variants), body fields whose names are `apiKey`, `token`, `password`, `secret`, and the same family, and token shapes in text: `Bearer` tokens, `sk-…`, `AKIA…`, GitHub tokens, Slack tokens, and npm tokens.
+
+It is not a DLP system. Prompts, tool arguments, and model output are stored as the agent sent them. Read a cassette before you commit it. Pass a custom `RedactionRule` when a secret does not match the defaults.
+
+</details>
+
+<details>
+<summary>Limitations</summary>
+
+- CLI replay includes process startup. The benchmark agents took 0.9 s to 1.8 s. The in-process demo was 12 ms. The notes Vitest replay was 53 ms.
+- Hybrid calls the model again. It can miss. On the benchmark run linked above it matched 4 of 5.
+- Overlapping calls are stored in completion order. Strict replay has to issue them in that order.
+- A long-lived Streamable HTTP GET is not resumed with `Last-Event-ID`. Events are sent again from the file.
+- The live benchmark used Anthropic only. The OpenAI proxy is tested against fixtures, not a live OpenAI key.
+- The npm packages are 0.1.0 and are not published yet. `npx agent-cassette` resolves after the Release workflow runs.
+
+</details>
+
+<details>
+<summary>Contributing</summary>
+
+Node 20 or newer, and pnpm 10. CI runs lint, typecheck, test, and build.
 
 ```bash
 pnpm install
@@ -104,12 +236,12 @@ pnpm typecheck
 pnpm build
 ```
 
-Publishing is the manual [Release](.github/workflows/release.yml) workflow. It defaults to a dry run.
+Package boundaries, format changes, and what a pull request should say are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Secrets
-
-Default redaction removes common API keys, auth headers, and secret-shaped body fields before the file is written. It is not a DLP system. Tool arguments, prompts, and model outputs are stored as the agent sent them. Read a cassette before committing it, and pass a custom `RedactionRule` when a secret does not match the defaults.
+</details>
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+[Format](docs/cassette-format.md) · [Benchmarks](docs/benchmarks.md) · [Agents](docs/agents.md) · [Contributing](CONTRIBUTING.md)
