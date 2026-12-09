@@ -4,9 +4,8 @@ import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { diffCassettes, trajectoryOf } from "agent-cassette";
+import { diffCassettes, openSession, pushProcessEnv, readMcpConfig, trajectoryOf, type CassetteMode } from "agent-cassette";
 import { readCassette } from "agent-cassette-core";
-import { withCassette } from "agent-cassette-vitest";
 import { metricsFromFile } from "../../benchmarks/src/metrics.js";
 import { findSecrets, scrubSecrets } from "../../benchmarks/src/secrets.js";
 
@@ -174,18 +173,59 @@ async function main(): Promise<void> {
   process.stdout.write(`${JSON.stringify(body.totals, null, 2)}\n`);
 }
 
+/**
+ * Same proxy setup as `withCassette`, without importing Vitest. `measure.ts`
+ * runs under tsx, and importing the Vitest adapter outside `vitest` throws.
+ */
+async function runUnderCassette<T>(
+  task: Task,
+  dir: string,
+  mode: CassetteMode,
+  mcpConfig: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const mcpConfigPath = path.resolve(mcpConfig);
+  const session = await openSession({
+    mode,
+    cassettePath: path.join(dir, `${task.id}.cassette.json`),
+    mcpServers: await readMcpConfig(mcpConfigPath),
+    mcpConfigDirectory: path.dirname(mcpConfigPath),
+    mcpConfigOut: path.join(dir, ".cassette", "mcp.json"),
+    description: task.title,
+  });
+  const restore = pushProcessEnv(session.env);
+  let closed = false;
+  const finish = async (status: number) => {
+    if (closed) {
+      return undefined;
+    }
+    closed = true;
+    return session.close(status, { write: mode === "record", allowEmpty: true });
+  };
+  try {
+    const result = await fn();
+    const report = await finish(0);
+    if (report !== undefined && report.exitCode !== 0) {
+      throw new Error(report.stderr.trim() || `${task.id} cassette session failed.`);
+    }
+    return result;
+  } catch (error) {
+    const report = await finish(1);
+    if (report?.divergence !== undefined || report?.hybridSame === false) {
+      throw new Error(report.stderr.trim(), { cause: error });
+    }
+    throw error;
+  } finally {
+    restore();
+  }
+}
+
 async function recordTask(task: Task, dir: string): Promise<RecordedCase> {
   const memoryRoot = await mkdtemp(path.join(tmpdir(), "cassette-realistic-memory-"));
   const memoryFile = path.join(memoryRoot, "graph.jsonl");
   await writeLiveConfig(memoryFile);
   const started = performance.now();
-  const result = await withCassette(task.id, () => runTask(task), {
-    dir,
-    mode: "record",
-    record: true,
-    mcpConfig: liveConfigPath,
-    description: task.title,
-  });
+  const result = await runUnderCassette(task, dir, "record", liveConfigPath, () => runTask(task));
   const liveWallMs = Math.round(performance.now() - started);
   const file = path.join(dir, `${task.id}.cassette.json`);
   const metrics = await metricsFromFile(file, task.model);
@@ -293,11 +333,7 @@ async function replayDeterminism(): Promise<{ passes: number; differences: numbe
     for (const task of tasks) {
       const file = path.join(cassetteDir, `${task.id}.cassette.json`);
       const expected = trajectoryOf(await readCassette(file)).finalState;
-      const result = await withCassette(task.id, () => runTask(task), {
-        dir: cassetteDir,
-        mcpConfig: mcpPath,
-        description: task.title,
-      });
+      const result = await runUnderCassette(task, cassetteDir, "replay-strict", mcpPath, () => runTask(task));
       passes += 1;
       if (result.answer !== expected) {
         differences += 1;
