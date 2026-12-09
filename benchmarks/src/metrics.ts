@@ -48,12 +48,40 @@ function usageOf(interaction: Interaction): Partial<TokenCounts> {
     return {};
   }
   const body = interaction.response.body;
+  if (typeof body === "string") {
+    return usageFromSse(body);
+  }
   if (typeof body !== "object" || Array.isArray(body)) {
     return {};
   }
-  const usage = (body as Record<string, unknown>)["usage"];
-  if (typeof usage !== "object" || usage === null || Array.isArray(usage)) {
-    return {};
+  const usage = usageRecord(body);
+  return usage === undefined ? {} : tokensFromUsage(usage);
+}
+
+/**
+ * OpenAI chat usage is `prompt_tokens` / `completion_tokens`. Responses and Anthropic
+ * use `input_tokens` / `output_tokens`. OpenAI's prompt total includes cached tokens;
+ * Anthropic's input total does not. Streaming bodies keep the last usage object, which
+ * is the completed total (`response.completed`, or the chat usage chunk before `[DONE]`).
+ */
+function tokensFromUsage(usage: Record<string, unknown>): Partial<TokenCounts> {
+  if ("prompt_tokens" in usage || "completion_tokens" in usage) {
+    const cached = nestedNumber(usage, "prompt_tokens_details", "cached_tokens");
+    return {
+      inputTokens: Math.max(0, numberField(usage, "prompt_tokens") - cached),
+      outputTokens: numberField(usage, "completion_tokens"),
+      cacheReadTokens: cached,
+      cacheWriteTokens: 0,
+    };
+  }
+  const cached = nestedNumber(usage, "input_tokens_details", "cached_tokens");
+  if (cached > 0) {
+    return {
+      inputTokens: Math.max(0, numberField(usage, "input_tokens") - cached),
+      outputTokens: numberField(usage, "output_tokens"),
+      cacheReadTokens: cached,
+      cacheWriteTokens: 0,
+    };
   }
   return {
     inputTokens: numberField(usage, "input_tokens"),
@@ -61,6 +89,50 @@ function usageOf(interaction: Interaction): Partial<TokenCounts> {
     cacheReadTokens: numberField(usage, "cache_read_input_tokens"),
     cacheWriteTokens: numberField(usage, "cache_creation_input_tokens"),
   };
+}
+
+function usageFromSse(payload: string): Partial<TokenCounts> {
+  let found: Partial<TokenCounts> | undefined;
+  for (const event of payload.split(/\r?\n\r?\n/)) {
+    for (const line of event.split(/\r?\n/)) {
+      if (!line.startsWith("data:")) {
+        continue;
+      }
+      const data = line.slice("data:".length).trim();
+      if (data.length === 0 || data === "[DONE]") {
+        continue;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data) as unknown;
+      } catch {
+        continue;
+      }
+      const usage = usageRecord(parsed);
+      if (usage !== undefined) {
+        found = tokensFromUsage(usage);
+      }
+    }
+  }
+  return found ?? {};
+}
+
+function usageRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  if (isRecord(value["usage"])) {
+    return value["usage"];
+  }
+  const response = value["response"];
+  if (isRecord(response) && isRecord(response["usage"])) {
+    return response["usage"];
+  }
+  return undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function addUsage(target: TokenCounts, extra: Partial<TokenCounts>): void {
@@ -73,4 +145,12 @@ function addUsage(target: TokenCounts, extra: Partial<TokenCounts>): void {
 function numberField(record: object, key: string): number {
   const value = (record as Record<string, unknown>)[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function nestedNumber(record: object, key: string, child: string): number {
+  const value = (record as Record<string, unknown>)[key];
+  if (!isRecord(value)) {
+    return 0;
+  }
+  return numberField(value, child);
 }

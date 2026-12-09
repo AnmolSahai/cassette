@@ -1,10 +1,13 @@
+import { createServer, type Server } from "node:http"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { gzipSync } from "node:zlib"
 
 import { CassetteIntegrityError, CassetteMismatchError, readCassette, type LlmInteraction } from "agent-cassette-core"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { maybeDecompress } from "./body.js"
 import { createLlmSession, installLlmFetchInterceptor, startLlmProxy, type LlmProxy } from "./index.js"
 import { splitSseEvents } from "./sse.js"
 import { startFakeLlm, type FakeLlm } from "./testing/fake-llm.js"
@@ -436,6 +439,139 @@ describe("llm proxy record and replay", () => {
     expect(cassette.interactions).toHaveLength(0)
   })
 
+  it("redacts OpenAI organization and project headers and keeps request ids", async () => {
+    dir = await mkdtemp(join(tmpdir(), "cassette-llm-"))
+    const cassettePath = join(dir, "openai-headers.cassette.json")
+    const org = "org-cassette-secret"
+    const project = "proj_cassette_secret"
+    const record = await createLlmSession({
+      mode: "record",
+      cassettePath,
+      upstreamFetch: async () =>
+        new Response(JSON.stringify({ id: "chatcmpl_headers", choices: [] }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "x-request-id": "req_keep",
+            "openai-request-id": "req_keep_openai",
+            "openai-organization": org,
+            "openai-project": project,
+          },
+        }),
+    })
+    const live = await record.dispatch({
+      method: "POST",
+      url: "https://api.openai.com/v1/chat/completions",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${OPENAI_KEY}`,
+        "openai-organization": org,
+        "openai-project": project,
+        "x-request-id": "req_client",
+      },
+      body: JSON.stringify(chat("hi")),
+    })
+    const liveHeaders = new Headers(live.headers)
+    expect(liveHeaders.get("openai-organization")).toBe(org)
+    expect(liveHeaders.get("x-request-id")).toBe("req_keep")
+    await readStream(live.body)
+    await record.close()
+
+    const raw = await readFile(cassettePath, "utf8")
+    expect(raw).not.toContain(org)
+    expect(raw).not.toContain(project)
+    expect(raw).not.toContain(OPENAI_KEY)
+    expect(raw).toContain("req_keep")
+    expect(raw).toContain("req_keep_openai")
+    expect(raw).toContain("req_client")
+    const interaction = llmAt((await readCassette(cassettePath)).interactions, 0)
+    expect(interaction.request.headers["openai-organization"]).toBe("[REDACTED]")
+    expect(interaction.request.headers["openai-project"]).toBe("[REDACTED]")
+    expect(interaction.response?.headers["openai-organization"]).toBe("[REDACTED]")
+    expect(interaction.response?.headers["x-request-id"]).toBe("req_keep")
+    expect(interaction.response?.headers["openai-request-id"]).toBe("req_keep_openai")
+
+    const replay = await createLlmSession({ mode: "replay-strict", cassettePath })
+    const again = await replay.dispatch({
+      method: "POST",
+      url: "https://api.openai.com/v1/chat/completions",
+      headers: { "content-type": "application/json", authorization: `Bearer ${OPENAI_KEY}` },
+      body: JSON.stringify(chat("hi")),
+    })
+    const replayHeaders = new Headers(again.headers)
+    expect(replayHeaders.get("x-request-id")).toBe("req_keep")
+    expect(replayHeaders.get("openai-request-id")).toBe("req_keep_openai")
+    expect(replayHeaders.get("openai-organization")).toBe("[REDACTED]")
+    await readStream(again.body)
+    await replay.close()
+  })
+
+  it("decodes gzip SSE, keeps [DONE] and response.completed, and replays those bytes", async () => {
+    const payload = [
+      "event: response.completed",
+      'data: {"type":"response.completed","response":{"id":"resp_gz","usage":{"input_tokens":3,"output_tokens":1}}}',
+      "",
+      "data: [DONE]",
+      "",
+    ].join("\n")
+    const seen: string[] = []
+    const upstream = await startGzipServer(payload, seen)
+    dir = await mkdtemp(join(tmpdir(), "cassette-llm-"))
+    const cassettePath = join(dir, "gzip.cassette.json")
+    const record = await startLlmProxy({
+      mode: "record",
+      cassettePath,
+      listen: { host: "127.0.0.1", port: 0 },
+      upstreams: { openai: upstream.url },
+    })
+    open.push(record)
+    const live = await fetch(`${record.url}/v1/responses`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        "accept-encoding": "gzip-test-marker",
+        authorization: `Bearer ${OPENAI_KEY}`,
+      },
+      body: JSON.stringify({ model: "gpt-4o-mini", input: "hi", stream: true }),
+    })
+    const liveText = await live.text()
+    expect(live.status).toBe(200)
+    expect(liveText).toBe(payload)
+    expect(live.headers.get("content-encoding")).toBeNull()
+    expect(live.headers.get("x-request-id")).toBe("req_gzip")
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).not.toContain("gzip-test-marker")
+    await record.close()
+
+    const stored = String(llmAt((await readCassette(cassettePath)).interactions, 0).response?.body)
+    expect(stored).toBe(payload)
+    expect(stored).toContain("response.completed")
+    expect(stored).toContain("data: [DONE]")
+    expect(splitSseEvents(stored).join("")).toBe(payload)
+
+    const replay = await startLlmProxy({
+      mode: "replay-strict",
+      cassettePath,
+      listen: { host: "127.0.0.1", port: 0 },
+      upstreams: { openai: upstream.url },
+    })
+    open.push(replay)
+    const again = await fetch(`${replay.url}/v1/responses`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        authorization: `Bearer ${OPENAI_KEY}`,
+      },
+      body: JSON.stringify({ model: "gpt-4o-mini", input: "hi", stream: true }),
+    })
+    expect(await again.text()).toBe(payload)
+    expect(again.headers.get("x-request-id")).toBe("req_gzip")
+    expect(seen).toHaveLength(1)
+    await upstream.close()
+  })
+
   it("throws CassetteMismatchError from the programmatic session", async () => {
     fake = await startFakeLlm()
     dir = await mkdtemp(join(tmpdir(), "cassette-llm-"))
@@ -552,6 +688,66 @@ function assertSseJson(payload: string): void {
     }
   }
 }
+
+function startGzipServer(payload: string, seen: string[]): Promise<{ url: string; close(): Promise<void> }> {
+  const server: Server = createServer((request, response) => {
+    seen.push(String(request.headers["accept-encoding"] ?? ""))
+    const body = gzipSync(Buffer.from(payload))
+    response.writeHead(200, {
+      "content-type": "text/event-stream",
+      "content-encoding": "gzip",
+      "x-request-id": "req_gzip",
+    })
+    response.end(body)
+  })
+  return new Promise((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address()
+      if (address === null || typeof address === "string") {
+        reject(new Error("gzip server did not bind"))
+        return
+      }
+      resolve({
+        url: `http://127.0.0.1:${address.port}`,
+        close: () =>
+          new Promise((done, fail) => {
+            server.close((err) => {
+              if (err !== undefined) {
+                fail(err)
+                return
+              }
+              done()
+            })
+          }),
+      })
+    })
+  })
+}
+
+describe("compressed LLM bodies", () => {
+  it("gunzips even when the first chunk is a single byte, and ignores a stale gzip header", async () => {
+    const text = 'event: response.completed\ndata: {"type":"response.completed"}\n\ndata: [DONE]\n\n'
+    const gzip = gzipSync(Buffer.from(text))
+    const split = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(gzip.subarray(0, 1))
+        controller.enqueue(gzip.subarray(1))
+        controller.close()
+      },
+    })
+    expect(await readStream(maybeDecompress(split, "gzip"))).toBe(text)
+
+    const plain = Buffer.from('{"ok":true}')
+    const stale = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(plain)
+        controller.close()
+      },
+    })
+    expect(await readStream(maybeDecompress(stale, "gzip"))).toBe('{"ok":true}')
+  })
+})
 
 async function readStream(stream: ReadableStream<Uint8Array>): Promise<string> {
   const reader = stream.getReader()

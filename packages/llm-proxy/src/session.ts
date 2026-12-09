@@ -32,7 +32,7 @@ import {
 
 import { runAsUpstream } from "./als.js"
 import { assertNever } from "./assertNever.js"
-import { concatBytes, contentTypeOf, decodeHttpBody, encodeHttpBody, isEventStream, toBytes } from "./body.js"
+import { concatBytes, contentTypeOf, decodeHttpBody, encodeHttpBody, isEventStream, maybeDecompress, toBytes } from "./body.js"
 import { LlmProxyError } from "./errors.js"
 import { collectResponseHeaders, flattenHeaders, forwardRequestHeaders } from "./headers.js"
 import {
@@ -44,6 +44,7 @@ import {
   type KnownProvider,
   type LlmUpstreams,
 } from "./providers.js"
+import { llmRedactionRules } from "./redact.js"
 import { splitSseEvents } from "./sse.js"
 
 const GENERATOR = "agent-cassette-llm-proxy@0.1.0"
@@ -131,7 +132,7 @@ export class LlmSession {
   private cassette: Cassette
   private matchState: MatchState = createMatchState()
   private readonly outputPath: string | undefined
-  private readonly rules: readonly RedactionRule[] | undefined
+  private readonly rules: readonly RedactionRule[]
   private readonly upstreams: LlmUpstreams | undefined
   private readonly recordOrigins: LlmUpstreams | undefined
   private readonly preserveTiming: boolean
@@ -153,7 +154,7 @@ export class LlmSession {
     this.mode = options.mode
     this.cassette = cassette
     this.outputPath = outputPath
-    this.rules = options.rules
+    this.rules = llmRedactionRules(options.rules)
     this.upstreams = options.upstreams
     this.recordOrigins = options.recordOrigins
     this.preserveTiming = options.preserveTiming ?? false
@@ -270,7 +271,7 @@ export class LlmSession {
             ...this.sessionFields(prepared.provider),
             request: prepared.request,
           },
-          { mode: "strict", ...(this.rules !== undefined ? { rules: this.rules } : {}) },
+          { mode: "strict", rules: this.rules },
         )
         this.matchState = matched.state
         return matched.interaction
@@ -333,9 +334,11 @@ export class LlmSession {
     timeout: AbortSignal,
     cancel: AbortController,
   ): LlmDispatchResult {
+    const encoding = upstream.headers.get("content-encoding") ?? undefined
     const headers = collectResponseHeaders(upstream.headers)
     const contentType = contentTypeOf(headers)
     const sse = isEventStream(contentType)
+    const decodedBody = maybeDecompress(upstream.body, encoding)
     let resolveDone: () => void = () => undefined
     const done = new Promise<void>((resolve) => {
       resolveDone = resolve
@@ -345,21 +348,19 @@ export class LlmSession {
       start: async (controller) => {
         const chunks: Uint8Array[] = []
         const arrivals: ChunkArrival[] = []
-        const reader = upstream.body?.getReader()
+        const reader = decodedBody.getReader()
         let recorded = false
         try {
-          if (reader !== undefined) {
-            for (;;) {
-              const next = await reader.read()
-              if (next.done) {
-                break
-              }
-              chunks.push(next.value)
-              if (sse) {
-                arrivals.push({ byteLength: next.value.byteLength, at: performance.now() })
-              }
-              controller.enqueue(next.value)
+          for (;;) {
+            const next = await reader.read()
+            if (next.done) {
+              break
             }
+            chunks.push(next.value)
+            if (sse) {
+              arrivals.push({ byteLength: next.value.byteLength, at: performance.now() })
+            }
+            controller.enqueue(next.value)
           }
           if (record) {
             const bytes = concatBytes(chunks)
@@ -426,13 +427,9 @@ export class LlmSession {
         draft.error = input.error
       }
       if (this.sink !== undefined) {
-        this.cassette = await this.sink.append(draft, this.rules !== undefined ? { rules: this.rules } : {})
+        this.cassette = await this.sink.append(draft, { rules: this.rules })
       } else {
-        this.cassette = recordInteraction(
-          this.cassette,
-          draft,
-          this.rules !== undefined ? { rules: this.rules } : {},
-        )
+        this.cassette = recordInteraction(this.cassette, draft, { rules: this.rules })
         await this.persist()
       }
       const interaction = this.cassette.interactions[this.cassette.interactions.length - 1]
@@ -674,7 +671,7 @@ async function openSharedSink(options: LlmSessionOptions): Promise<CassetteSink>
     cassette,
     path,
     sharedFile: true,
-    ...(options.rules !== undefined ? { rules: options.rules } : {}),
+    rules: llmRedactionRules(options.rules),
   })
 }
 

@@ -8,7 +8,7 @@ import { runSuite } from "./run.js";
 const nodeMajor = Number(process.versions.node.split(".")[0] ?? "0");
 
 describe.skipIf(nodeMajor < 22)("fake benchmark suite", () => {
-  it("records five real MCP agents and replays them offline", async () => {
+  it("records the MCP agents and replays them offline", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "cassette-bench-"));
     const reports = await runSuite({
       mode: "fake",
@@ -22,6 +22,7 @@ describe.skipIf(nodeMajor < 22)("fake benchmark suite", () => {
       "everything-langchain",
       "http-memory",
       "sequential-sdk",
+      "openai-filesystem",
     ]);
     for (const report of reports) {
       expect(report.error, report.id).toBeUndefined();
@@ -29,5 +30,5 @@ describe.skipIf(nodeMajor < 22)("fake benchmark suite", () => {
       expect(report.hybridExact, report.id).toBe(true);
       expect(report.toolCalls, report.id).toBeGreaterThan(0);
     }
-  }, 240_000);
+  }, 300_000);
 });

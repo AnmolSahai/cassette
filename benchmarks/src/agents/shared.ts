@@ -61,6 +61,16 @@ export function requireEnv(name: string): string {
   return value;
 }
 
+/** Official OpenAI SDK base URL includes `/v1`. Cassette's proxy origin does not. */
+export function openaiBaseUrl(): string | undefined {
+  const value = process.env["OPENAI_BASE_URL"];
+  if (value === undefined || value.length === 0) {
+    return undefined;
+  }
+  const base = value.replace(/\/$/, "");
+  return base.endsWith("/v1") ? base : `${base}/v1`;
+}
+
 export function anthropicBaseUrl(): string | undefined {
   const value = process.env["ANTHROPIC_BASE_URL"];
   if (value === undefined || value.length === 0) {

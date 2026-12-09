@@ -6,6 +6,7 @@ export const repoRoot = path.resolve(here, "../..");
 export const benchRoot = path.join(repoRoot, "benchmarks");
 
 export type BenchTransport = "stdio" | "streamable-http";
+export type BenchProvider = "anthropic" | "openai";
 
 export interface Scenario {
   id: string;
@@ -13,6 +14,9 @@ export interface Scenario {
   client: string;
   server: string;
   transport: BenchTransport;
+  provider: BenchProvider;
+  /** Priced model. Anthropic scenarios use the suite model when this is unset. */
+  model?: string;
   agent: string;
   /** Stdio server command. Cassette spawns it while recording and does not spawn it on replay. */
   stdio?: { args: string[]; env?: Record<string, string> };
@@ -35,6 +39,7 @@ export function scenarios(memoryDir: string): Scenario[] {
       client: "@anthropic-ai/sdk + @modelcontextprotocol/sdk",
       server: "@modelcontextprotocol/server-filesystem",
       transport: "stdio",
+      provider: "anthropic",
       agent: path.join(benchRoot, "src/agents/filesystem-sdk.ts"),
       stdio: { args: [filesystem, files] },
     },
@@ -44,6 +49,7 @@ export function scenarios(memoryDir: string): Scenario[] {
       client: "ai + @ai-sdk/anthropic + @ai-sdk/mcp",
       server: "@modelcontextprotocol/server-memory",
       transport: "stdio",
+      provider: "anthropic",
       agent: path.join(benchRoot, "src/agents/memory-ai.ts"),
       stdio: { args: [memory], env: { MEMORY_FILE_PATH: memoryFile("memory-ai") } },
     },
@@ -53,6 +59,7 @@ export function scenarios(memoryDir: string): Scenario[] {
       client: "@langchain/anthropic + @langchain/mcp-adapters",
       server: "@modelcontextprotocol/server-everything",
       transport: "stdio",
+      provider: "anthropic",
       agent: path.join(benchRoot, "src/agents/everything-langchain.ts"),
       stdio: { args: [everything] },
     },
@@ -62,6 +69,7 @@ export function scenarios(memoryDir: string): Scenario[] {
       client: "@anthropic-ai/sdk + @modelcontextprotocol/sdk StreamableHTTP",
       server: "@modelcontextprotocol/server-memory",
       transport: "streamable-http",
+      provider: "anthropic",
       agent: path.join(benchRoot, "src/agents/http-memory.ts"),
       http: { args: [memory, "--transport", "streamable-http"], env: { MEMORY_FILE_PATH: memoryFile("http-memory") } },
     },
@@ -71,10 +79,23 @@ export function scenarios(memoryDir: string): Scenario[] {
       client: "@anthropic-ai/sdk + @modelcontextprotocol/sdk",
       server: "@modelcontextprotocol/server-sequential-thinking",
       transport: "stdio",
+      provider: "anthropic",
       agent: path.join(benchRoot, "src/agents/sequential-sdk.ts"),
       stdio: { args: [sequential] },
+    },
+    {
+      id: "openai-filesystem",
+      title: "Official OpenAI SDK + MCP SDK, filesystem over stdio",
+      client: "openai + @modelcontextprotocol/sdk",
+      server: "@modelcontextprotocol/server-filesystem",
+      transport: "stdio",
+      provider: "openai",
+      model: process.env["OPENAI_MODEL"] ?? DEFAULT_OPENAI_MODEL,
+      agent: path.join(benchRoot, "src/agents/openai-filesystem.ts"),
+      stdio: { args: [filesystem, files] },
     },
   ];
 }
 
 export const DEFAULT_MODEL = "claude-haiku-4-5";
+export const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
