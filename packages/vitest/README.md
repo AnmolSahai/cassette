@@ -17,4 +17,4 @@ test("reads a file", async () => {
 });
 ```
 
-With no options, the file is `cassettes/<name>.cassette.json` next to the test. Peer dependency: `vitest` ^3. Node 20 or newer. MIT licensed.
+With no options, the file is `cassettes/<name>.cassette.json` next to the test. Hybrid options are `match: "exact" | "tools"`, `ignoreArgs`, `unorderedReads`, and `readOnly`. They apply when the mode is hybrid. Strict replay ignores them. Peer dependency: `vitest` ^3. Node 20 or newer. MIT licensed.

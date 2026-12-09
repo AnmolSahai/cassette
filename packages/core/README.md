@@ -16,4 +16,4 @@ import {
 } from "agent-cassette-core";
 ```
 
-Recordings are `.cassette.json` files. The schema is version 1 and rejects unknown fields. Node 20 or newer. MIT licensed.
+Recordings are `.cassette.json` files. New files are version 1.1. Version 1 files still parse. The schema rejects unknown fields. Node 20 or newer. MIT licensed.

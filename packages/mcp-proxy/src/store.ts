@@ -1010,6 +1010,9 @@ function enrichMismatch(error: unknown, cassette: Cassette | undefined, wire: Wi
   if (!(error instanceof CassetteMismatchError) || cassette === undefined || wire.type === "response") {
     return error instanceof Error ? error : new McpProxyError(String(error));
   }
+  if (error.message.includes("Closest candidate")) {
+    return error;
+  }
   const expected =
     error.expected === undefined
       ? undefined

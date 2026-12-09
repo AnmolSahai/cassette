@@ -17,6 +17,7 @@ import { proxyEnv } from "./env.js";
 import { stripOrigin } from "./http.js";
 import { cassetteNameFromPath } from "./paths.js";
 import { CassetteStore, cassetteForRecord, type Divergence } from "./store.js";
+import type { HybridReplayOptions } from "./trajectory.js";
 import { isPlainObject } from "./util.js";
 import { llmPreloadPath, startWiredProxies, type ProxyHandle } from "./wiring.js";
 
@@ -41,6 +42,8 @@ export interface SessionOptions {
   description?: string;
   /** Patch the child with the fetch preload instead of the LLM base-URL proxy. */
   llmPreload?: boolean;
+  /** Applied when `mode` is `replay-hybrid`. Exact matching is the default. */
+  hybrid?: HybridReplayOptions;
 }
 
 export interface SessionResult {
@@ -113,7 +116,11 @@ export async function openSession(options: SessionOptions): Promise<CassetteSess
   const consumedPath = preload
     ? path.join(tmpdir(), `cassette-llm-consumed-${process.pid}-${Date.now()}.json`)
     : undefined;
-  const store = new CassetteStore({ mode, cassette });
+  const store = new CassetteStore({
+    mode,
+    cassette,
+    ...(options.hybrid !== undefined ? { compare: options.hybrid } : {}),
+  });
   const rules = options.rules;
   const fail = (error: Error): void => {
     store.diverge(error.message);

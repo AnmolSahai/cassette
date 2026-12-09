@@ -1,19 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import type { InteractionDraft, MatchRequest } from "./drafts.js";
-import { computeChainHash } from "./hash.js";
 import {
   CassetteMatcher,
   CassetteMismatchError,
   REDACTED,
   assertMatch,
+  computeChainHash,
   createCassette,
   createMatchState,
+  formatReplayGap,
   matchMaterial,
   matchNext,
   matchViewOf,
+  parseCassette,
   recordInteraction,
+  replayGaps,
   resolveSessionId,
+  serializeCassette,
+  verifyIntegrity,
 } from "./index.js";
 import { OPENAI_KEY, llmDraft, mcpDraft, recordAll } from "./test-helpers.js";
 
@@ -143,6 +148,9 @@ describe("request matching", () => {
     expect(diverged.state).toBe(state);
     expect(diverged.message).toContain("Strict replay diverged");
     expect(diverged.message).toContain("tools/call list");
+    expect(diverged.message).toContain("Closest candidate");
+    expect(diverged.message).toContain("params.arguments.cursor");
+    expect(diverged.message).toContain("nope");
     expect(() => assertMatch(cassette, state, toolRequest("sess", "list", { cursor: "nope" }))).toThrow(
       CassetteMismatchError,
     );
@@ -156,6 +164,52 @@ describe("request matching", () => {
     if (!exhausted.ok) {
       expect(exhausted.reason).toBe("exhausted");
     }
+  });
+
+  it("matches a different key before earlier calls, and still serves identical keys in recorded order", () => {
+    const cassette = recordAll("pool", [
+      tool("sess", "list", {}, { page: 1 }, 0),
+      tool("sess", "list", { cursor: "p2" }, { page: 2 }, 10),
+      tool("sess", "list", {}, { page: 3 }, 20),
+    ]);
+    const matcher = new CassetteMatcher(cassette);
+    expect(resultOf(matcher.assert(toolRequest("sess", "list", { cursor: "p2" })))).toEqual({ page: 2 });
+    expect(resultOf(matcher.assert(toolRequest("sess", "list", {})))).toEqual({ page: 1 });
+    expect(resultOf(matcher.assert(toolRequest("sess", "list", {})))).toEqual({ page: 3 });
+    expect(replayGaps(cassette, matcher.getState().consumed)).toEqual([]);
+  });
+
+  it("reports the unconsumed set when a replay stops early", () => {
+    const cassette = recordAll("gap", [
+      tool("sess", "list", {}, { page: 1 }, 0),
+      tool("sess", "ping", {}, { ok: true }, 10),
+    ]);
+    const matched = assertMatch(cassette, createMatchState(), toolRequest("sess", "list", {}));
+    const missing = replayGaps(cassette, matched.state.consumed);
+    expect(missing.map((interaction) => interaction.seq)).toEqual([1]);
+    expect(formatReplayGap(missing)).toContain("tools/call ping");
+  });
+
+  it("reads a version 1 cassette and matches it from the pool", () => {
+    const recorded = recordAll("legacy", [
+      tool("sess", "list", {}, { page: 1 }, 0),
+      tool("sess", "ping", {}, { ok: true }, 10),
+    ]);
+    const raw = JSON.parse(serializeCassette(recorded)) as {
+      version: number;
+      interactions: { match: { sequence?: number } }[];
+    };
+    raw.version = 1;
+    for (const frame of raw.interactions) {
+      delete frame.match.sequence;
+    }
+    const legacy = parseCassette(JSON.stringify(raw));
+    expect(legacy.version).toBe(1);
+    expect(verifyIntegrity(legacy)).toEqual([]);
+    expect(legacy.interactions[0]?.match.sequence).toBeUndefined();
+    const pagedFirst = assertMatch(legacy, createMatchState(), toolRequest("sess", "ping", {}));
+    expect(pagedFirst.interaction.seq).toBe(1);
+    expect(replayGaps(legacy, pagedFirst.state.consumed).map((interaction) => interaction.seq)).toEqual([0]);
   });
 
   it("hash mode finds the nth identical call without consuming unrelated earlier frames", () => {

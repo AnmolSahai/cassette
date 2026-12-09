@@ -2,7 +2,13 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CassetteMode, RedactionRule } from "agent-cassette-core";
-import { modeFromEnv, openSession, pushProcessEnv, type CassetteSession } from "agent-cassette";
+import {
+  modeFromEnv,
+  openSession,
+  pushProcessEnv,
+  type CassetteSession,
+  type HybridReplayOptions,
+} from "agent-cassette";
 import { test as baseTest } from "vitest";
 
 export interface CassetteContext {
@@ -28,6 +34,17 @@ export interface WithCassetteOptions {
   mcpArgs?: readonly string[];
   rules?: readonly RedactionRule[];
   description?: string;
+  /**
+   * Hybrid comparison. `exact` is the default. `tools` compares tool names only.
+   * Ignored unless the run is hybrid.
+   */
+  match?: "exact" | "tools";
+  /** `tool` or `tool.path`, applied by hybrid replay and ignored on strict replay. */
+  ignoreArgs?: readonly string[];
+  /** Treat consecutive read-only tool calls as an unordered set during hybrid replay. */
+  unorderedReads?: boolean;
+  /** Tool names treated as read-only, in addition to `tools/list` `readOnlyHint`. */
+  readOnly?: readonly string[];
 }
 
 /**
@@ -55,6 +72,7 @@ export async function withCassette<T>(
     ...(options.mcpArgs !== undefined ? { mcpArgs: options.mcpArgs } : {}),
     ...(options.rules !== undefined ? { rules: options.rules } : {}),
     ...(options.description !== undefined ? { description: options.description } : {}),
+    ...hybridOptions(options),
   });
   const restore = pushProcessEnv(session.env);
   try {
@@ -109,6 +127,25 @@ async function runWithSession<T>(
     }
     throw error;
   }
+}
+
+function hybridOptions(options: WithCassetteOptions): { hybrid: HybridReplayOptions } | Record<string, never> {
+  if (
+    options.match === undefined &&
+    options.ignoreArgs === undefined &&
+    options.unorderedReads !== true &&
+    (options.readOnly === undefined || options.readOnly.length === 0)
+  ) {
+    return {};
+  }
+  return {
+    hybrid: {
+      ...(options.match !== undefined ? { match: options.match } : {}),
+      ...(options.ignoreArgs !== undefined ? { ignoreArgs: options.ignoreArgs } : {}),
+      ...(options.unorderedReads === true ? { unorderedReads: true } : {}),
+      ...(options.readOnly !== undefined && options.readOnly.length > 0 ? { readOnly: options.readOnly } : {}),
+    },
+  };
 }
 
 function resolveMode(exists: boolean, options: WithCassetteOptions): CassetteMode {

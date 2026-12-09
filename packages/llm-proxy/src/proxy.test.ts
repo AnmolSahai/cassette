@@ -201,15 +201,18 @@ describe("llm proxy record and replay", () => {
     await record.close()
 
     const replay = await listen(cassettePath, "replay-strict")
-    const diverged = await post(replay, "/v1/chat/completions", chat("two"))
+    expect((await post(replay, "/v1/chat/completions", chat("two"))).status).toBe(200)
+    const diverged = await post(replay, "/v1/chat/completions", chat("missing"))
     expect(diverged.status).toBe(409)
     const error = JSON.parse(diverged.text) as { error: { reason: string; message: string } }
     expect(error.error.reason).toBe("diverged")
     expect(error.error.message).toContain("llm:openai")
     expect(error.error.message).toContain("Strict replay diverged")
+    expect(error.error.message).toContain("Closest candidate")
+    expect(error.error.message).toContain("body.messages.0.content")
+    expect(error.error.message).toContain("missing")
 
     expect((await post(replay, "/v1/chat/completions", chat("one"))).status).toBe(200)
-    expect((await post(replay, "/v1/chat/completions", chat("two"))).status).toBe(200)
     const extra = await post(replay, "/v1/chat/completions", chat("one"))
     expect(extra.status).toBe(409)
     expect((JSON.parse(extra.text) as { error: { reason: string } }).error.reason).toBe("exhausted")
@@ -230,7 +233,18 @@ describe("llm proxy record and replay", () => {
     expect(first?.match.occurrence).toBe(0)
     expect(second?.match.occurrence).toBe(1)
     expect(first?.match.inputHash).toBe(second?.match.inputHash)
-    expect(first?.match.chainHash).not.toBe(second?.match.chainHash)
+    expect(first?.match.sequence).toBe(0)
+    expect(second?.match.sequence).toBe(1)
+    if (first !== undefined && second !== undefined) {
+      const overlaps =
+        first.timing.offsetMs < second.timing.offsetMs + second.timing.durationMs &&
+        second.timing.offsetMs < first.timing.offsetMs + first.timing.durationMs
+      if (overlaps) {
+        expect(second.match.chainHash).toBe(first.match.chainHash)
+      } else {
+        expect(second.match.chainHash).not.toBe(first.match.chainHash)
+      }
+    }
 
     const replay = await listen(cassettePath, "replay-strict")
     expect((await post(replay, "/v1/chat/completions", body)).status).toBe(200)

@@ -1,12 +1,13 @@
 import {
   createCassette,
-  summarizeInteraction,
+  formatReplayGap,
+  replayGaps,
   type Cassette,
   type CassetteMode,
   type McpTransport,
 } from "agent-cassette-core";
 
-import { diffTrajectories, trajectoryOf } from "./trajectory.js";
+import { diffCassettes, type HybridReplayOptions } from "./trajectory.js";
 
 export interface Divergence {
   message: string;
@@ -30,12 +31,19 @@ export interface FinishReport {
 export class CassetteStore {
   readonly mode: CassetteMode;
   private readonly cassette: Cassette;
+  private readonly compare: HybridReplayOptions | undefined;
   private divergence: Divergence | undefined;
   private onDivergence: (() => void) | undefined;
 
-  constructor(options: { mode: CassetteMode; cassette: Cassette; onDivergence?: () => void }) {
+  constructor(options: {
+    mode: CassetteMode;
+    cassette: Cassette;
+    compare?: HybridReplayOptions;
+    onDivergence?: () => void;
+  }) {
     this.mode = options.mode;
     this.cassette = options.cassette;
+    this.compare = options.compare;
     this.onDivergence = options.onDivergence;
   }
 
@@ -60,7 +68,7 @@ export class CassetteStore {
     if (this.mode !== "replay-hybrid" || input.live === undefined) {
       return divergence === undefined ? {} : { divergence };
     }
-    const diff = diffTrajectories(trajectoryOf(this.cassette), trajectoryOf(input.live));
+    const diff = diffCassettes(this.cassette, input.live, this.compare ?? {});
     const verdict = hybridVerdict(diff.sameTools, diff.sameFinalState);
     const hybridSame = divergence === undefined && diff.same;
     return {
@@ -102,24 +110,11 @@ function unconsumedDivergence(
   if (mode === "record") {
     return undefined;
   }
-  const consumed = new Set(consumedSeqs);
-  const missing = cassette.interactions.filter((interaction) => {
-    if (consumed.has(interaction.seq)) {
-      return false;
-    }
-    if (interaction.kind === "mcp" && interaction.direction === "server-to-client") {
-      return false;
-    }
-    if (mode === "replay-hybrid" && interaction.kind === "llm") {
-      return false;
-    }
-    return true;
-  });
+  const missing = replayGaps(cassette, consumedSeqs, { ignoreLlm: mode === "replay-hybrid" });
   if (missing.length === 0) {
     return undefined;
   }
-  const lines = missing.map((interaction) => `  seq ${interaction.seq}  ${summarizeInteraction(interaction)}`);
-  return note(`Replay ended early. These recorded calls were not made:\n${lines.join("\n")}`);
+  return note(formatReplayGap(missing));
 }
 
 function hybridVerdict(sameTools: boolean, sameFinalState: boolean): string {

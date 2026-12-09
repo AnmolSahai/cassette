@@ -31,7 +31,7 @@ Keep a change inside one package unless the format itself has to grow. Proxies s
 
 ## Format changes
 
-`CASSETTE_VERSION` is `1`. The schema rejects unknown fields and unknown versions.
+`CASSETTE_VERSION` is `1.1`. Readers still accept version `1`. The schema rejects unknown fields and unknown versions.
 
 - Adding a required field, changing match material, or changing the meaning of an existing field requires a version bump, a schema update, a note in `docs/cassette-format.md`, and tests.
 - The example cassette in that doc is compared byte-for-byte with `serializeCassette` in `packages/core/src/format.test.ts`. Update the example when serialization changes.

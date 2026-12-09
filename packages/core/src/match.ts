@@ -1,8 +1,9 @@
 import { assertNever } from "./assertNever.js";
 import type { MatchRequest } from "./drafts.js";
 import { CassetteMismatchError, type MatchExpectation } from "./errors.js";
+import { diffFields } from "./fieldDiff.js";
 import { hashMatchMaterial } from "./hash.js";
-import { asMatchView, matchMaterial } from "./material.js";
+import { asMatchView, matchMaterial, matchViewOf, type MatchView } from "./material.js";
 import { normalizeMatchRequest, resolveSessionId } from "./normalize.js";
 import { defaultRedactionRules, redact, type RedactionRule } from "./redact.js";
 import type { Cassette, Interaction } from "./schema.js";
@@ -35,8 +36,42 @@ export type MatchResult =
       state: MatchState;
     };
 
+export interface ReplayGapOptions {
+  /** Hybrid replay calls the model live, so recorded LLM frames stay unconsumed. */
+  ignoreLlm?: boolean;
+}
+
 export function createMatchState(): MatchState {
   return { consumed: [] };
+}
+
+/**
+ * Recorded exchanges the replay did not consume.
+ * Server-to-client MCP frames are omitted: the proxy emits those itself.
+ */
+export function replayGaps(
+  cassette: Cassette,
+  consumed: readonly number[],
+  options: ReplayGapOptions = {},
+): Interaction[] {
+  const seen = new Set(consumed);
+  return cassette.interactions.filter((interaction) => {
+    if (seen.has(interaction.seq)) {
+      return false;
+    }
+    if (interaction.kind === "mcp" && interaction.direction === "server-to-client") {
+      return false;
+    }
+    if (options.ignoreLlm === true && interaction.kind === "llm") {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function formatReplayGap(missing: readonly Interaction[]): string {
+  const lines = missing.map((interaction) => `  seq ${interaction.seq}  ${summarizeInteraction(interaction)}`);
+  return `Replay ended early. These recorded calls were not made:\n${lines.join("\n")}`;
 }
 
 export function matchNext(
@@ -101,11 +136,18 @@ export class CassetteMatcher {
   }
 }
 
-function prepareRequest(request: MatchRequest, rules: readonly RedactionRule[]): { inputHash: string; summary: string } {
+interface PreparedRequest {
+  inputHash: string;
+  summary: string;
+  view: MatchView;
+}
+
+function prepareRequest(request: MatchRequest, rules: readonly RedactionRule[]): PreparedRequest {
   const redacted = asMatchView(redact(normalizeMatchRequest(request), rules).value);
   return {
     inputHash: hashMatchMaterial(matchMaterial(redacted)),
     summary: summarizeView(redacted),
+    view: redacted,
   };
 }
 
@@ -131,35 +173,83 @@ function listCandidates(cassette: Cassette, state: MatchState, request: MatchReq
 function matchStrict(
   candidates: readonly Interaction[],
   state: MatchState,
-  prepared: { inputHash: string; summary: string },
+  prepared: PreparedRequest,
   sessionId: string,
 ): MatchResult {
-  const next = candidates[0];
-  if (next === undefined) {
+  // Earliest unconsumed exchange with this canonical request. Identical keys
+  // stay in recorded order because candidates are already in seq order.
+  const found = candidates.find((interaction) => interaction.match.inputHash === prepared.inputHash);
+  if (found !== undefined) {
+    return hit(found, state);
+  }
+  if (candidates.length === 0) {
     return exhausted(state, prepared, sessionId);
   }
-  if (next.match.inputHash !== prepared.inputHash) {
-    const expected = {
-      seq: next.seq,
-      inputHash: next.match.inputHash,
-      summary: summarizeInteraction(next),
-    };
-    return {
-      ok: false,
-      reason: "diverged",
-      actualHash: prepared.inputHash,
-      expected,
-      message: `Strict replay diverged at seq ${next.seq} in session ${sessionId} (${expected.summary}). Expected ${expected.inputHash}, received ${prepared.inputHash} (${prepared.summary}).`,
-      state,
-    };
+  const closest = closestCandidate(candidates, prepared.view);
+  const expected = {
+    seq: closest.seq,
+    inputHash: closest.match.inputHash,
+    summary: summarizeInteraction(closest),
+  };
+  return {
+    ok: false,
+    reason: "diverged",
+    actualHash: prepared.inputHash,
+    expected,
+    message: [
+      `Strict replay diverged in session ${sessionId}. No recorded exchange matches ${prepared.summary} (${prepared.inputHash}).`,
+      `Closest candidate is seq ${closest.seq} ${expected.summary} (${closest.match.inputHash}).`,
+      describeMismatch(closest, prepared.view),
+    ].join("\n"),
+    state,
+  };
+}
+
+function closestCandidate(candidates: readonly Interaction[], view: MatchView): Interaction {
+  const actual = requestFocus(view);
+  let best = candidates[0];
+  if (best === undefined) {
+    throw new Error("closestCandidate requires a candidate");
   }
-  return hit(next, state);
+  let bestDistance = diffFields(requestFocus(matchViewOf(best)), actual).distance;
+  for (const candidate of candidates.slice(1)) {
+    const distance = diffFields(requestFocus(matchViewOf(candidate)), actual).distance;
+    if (distance < bestDistance) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function describeMismatch(candidate: Interaction, view: MatchView): string {
+  const focus = diffFields(requestFocus(matchViewOf(candidate)), requestFocus(view));
+  if (focus.distance > 0) {
+    return focus.text;
+  }
+  const material = diffFields(matchMaterial(matchViewOf(candidate)), matchMaterial(view));
+  if (material.distance > 0) {
+    return material.text;
+  }
+  return "Recorded request hash differs, and the normalized fields are identical.";
+}
+
+function requestFocus(view: MatchView): unknown {
+  switch (view.kind) {
+    case "mcp":
+      return { method: view.message.method, params: view.message.params ?? null };
+    case "llm":
+    case "http":
+      return { method: view.request.method, url: view.request.url, body: view.request.body ?? null };
+    default:
+      return assertNever(view);
+  }
 }
 
 function matchByHash(
   candidates: readonly Interaction[],
   state: MatchState,
-  prepared: { inputHash: string; summary: string },
+  prepared: PreparedRequest,
   sessionId: string,
 ): MatchResult {
   if (candidates.length === 0) {
@@ -187,11 +277,7 @@ function hit(interaction: Interaction, state: MatchState): MatchResult {
   };
 }
 
-function exhausted(
-  state: MatchState,
-  prepared: { inputHash: string; summary: string },
-  sessionId: string,
-): MatchResult {
+function exhausted(state: MatchState, prepared: PreparedRequest, sessionId: string): MatchResult {
   return {
     ok: false,
     reason: "exhausted",

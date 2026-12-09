@@ -165,7 +165,7 @@ Unit tests use `src/testing/fake-llm.ts` and the fixtures in `fixtures/`. They c
 
 ## Known gaps
 
-- Overlapping calls are stored when the response completes. Strict replay matches when the request arrives. Parallel calls can diverge if completion order and start order differ.
+- Overlapping calls are stored when the response completes. Strict replay matches the request hash when the call arrives, so parallel calls can complete in any order. Identical calls still replay in recorded order.
 - Only Chat Completions, Responses, and Messages are LLM frames. Embeddings and other routes are not recorded.
 - SSE replay preserves event bytes and per-event timing, not the original TCP packet sizes.
 - JSON replay matches the parsed value. It is not a byte copy of the upstream payload.

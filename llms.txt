@@ -22,9 +22,9 @@ The cassette file is `cassettes/read-notes.cassette.json` next to the test. `run
 ## Modes
 
 - record: live network, write the cassette. Needs upstreams or a real API key.
-- replay: strict and offline. Exit 1 with `CASSETTE DIVERGED` when a request or tool argument changes. No API key.
-- replay --hybrid: MCP from the cassette, LLM live. Exit 1 when the tool trajectory or the final state differs. Needs a model key.
-- diff: tool trajectory and final state of two cassettes.
+- replay: strict and offline. Each request consumes the earliest unused exchange with the same canonical hash. Identical calls stay in recorded order. Exit 1 with `CASSETTE DIVERGED` when nothing matches. The error names the closest candidate and the argument fields that differ. No API key.
+- replay --hybrid: MCP from the cassette, LLM live. Exit 1 when the tool trajectory or the final state differs. Needs a model key. Default comparison is exact. `--match tools` compares tool names only. `--ignore-args tool[.path],...` drops those fields. `--unordered-reads` treats consecutive read-only calls as a set. `--read-only tool,...` adds names. `tools/list` entries with `readOnlyHint: true` are read-only too.
+- diff: tool trajectory and final state of two cassettes, using the same comparison flags. Color when stdout is a terminal. `--no-color` or `NO_COLOR` prints plain text.
 - inspect: sessions, tool steps, final state.
 
 ## Docs

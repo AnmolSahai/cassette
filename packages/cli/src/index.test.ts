@@ -26,7 +26,19 @@ describe("cassette help", () => {
     expect(result.stdout).toContain("cassette replay");
     expect(result.stdout).toContain("cassette diff");
     expect(result.stdout).toContain("cassette inspect");
+    expect(result.stdout).toContain("--match");
+    expect(result.stdout).toContain("--ignore-args");
+    expect(result.stdout).toContain("--unordered-reads");
     expect(result.stdout).not.toContain("not implemented");
+  });
+
+  it("rejects hybrid match flags unless replay is hybrid", async () => {
+    const rejected = await runCli(["replay", "--match", "tools", "--", "node", "agent.js"]);
+    expect(rejected.exitCode).toBe(1);
+    expect(rejected.stderr).toContain("replay --hybrid");
+    const bad = await runCli(["replay", "--hybrid", "--match", "names", "--", "node", "agent.js"]);
+    expect(bad.exitCode).toBe(1);
+    expect(bad.stderr).toContain("--match must be exact or tools");
   });
 
   it("rejects an unknown command", async () => {
@@ -55,6 +67,11 @@ describe("cassette diff and inspect", () => {
     const same = await runCli(["diff", left, left]);
     expect(same.exitCode).toBe(0);
     expect(same.stdout).toContain("no differences");
+
+    const names = await runCli(["diff", "--match", "tools", "--no-color", left, right]);
+    expect(names.stdout).toContain("final state");
+    expect(names.stdout).toContain("notes.txt says goodbye");
+    expect(names.exitCode).toBe(1);
 
     const inspect = await runCli(["inspect", left]);
     expect(inspect.exitCode).toBe(0);
@@ -111,6 +128,7 @@ describe("cassette record and replay", () => {
     const diverged = await runCli(["replay", "--strict", "--cassette", cassette, "--", process.execPath, script]);
     expect(diverged.exitCode).toBe(1);
     expect(diverged.stderr).toContain("CASSETTE DIVERGED");
+    expect(diverged.stderr).toContain("Closest candidate");
     expect(diverged.stderr).toContain("notes.txt");
     expect(diverged.stderr).toContain("other.txt");
   });

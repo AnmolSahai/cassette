@@ -42,7 +42,13 @@ describe("withCassette", () => {
     const serialized = JSON.stringify(cassette);
     expect(serialized).not.toContain("sk-vitest-demo-secret");
 
-    const replay = await withCassette("read-notes", () => ask(), { dir });
+    const replay = await withCassette("read-notes", () => ask(), {
+      dir,
+      match: "tools",
+      ignoreArgs: ["read_file.path"],
+      unorderedReads: true,
+      readOnly: ["read_file"],
+    });
     expect(replay).toBe("notes.txt says hello");
   });
 
