@@ -32,7 +32,7 @@ import {
 
 import { runAsUpstream } from "./als.js"
 import { assertNever } from "./assertNever.js"
-import { concatBytes, contentTypeOf, decodeHttpBody, encodeHttpBody, isEventStream, toBytes } from "./body.js"
+import { concatBytes, contentTypeOf, decodeHttpBody, encodeHttpBody, isEventStream, maybeDecompress, toBytes } from "./body.js"
 import { LlmProxyError } from "./errors.js"
 import { llmFaultResponse, llmRecoveryBody, selectLlmFault, type FaultRecovery, type LlmFault, type LlmFaultEvent } from "./faults.js"
 import { collectResponseHeaders, flattenHeaders, forwardRequestHeaders } from "./headers.js"
@@ -45,6 +45,7 @@ import {
   type KnownProvider,
   type LlmUpstreams,
 } from "./providers.js"
+import { llmRedactionRules } from "./redact.js"
 import { splitSseEvents } from "./sse.js"
 
 const GENERATOR = "agent-cassette-llm-proxy@0.1.0"
@@ -136,7 +137,7 @@ export class LlmSession {
   private cassette: Cassette
   private matchState: MatchState = createMatchState()
   private readonly outputPath: string | undefined
-  private readonly rules: readonly RedactionRule[] | undefined
+  private readonly rules: readonly RedactionRule[]
   private readonly upstreams: LlmUpstreams | undefined
   private readonly recordOrigins: LlmUpstreams | undefined
   private readonly preserveTiming: boolean
@@ -162,7 +163,7 @@ export class LlmSession {
     this.mode = options.mode
     this.cassette = cassette
     this.outputPath = outputPath
-    this.rules = options.rules
+    this.rules = llmRedactionRules(options.rules)
     this.upstreams = options.upstreams
     this.recordOrigins = options.recordOrigins
     this.preserveTiming = options.preserveTiming ?? false
@@ -252,7 +253,7 @@ export class LlmSession {
       case "replay-hybrid": {
         const fault = this.nextLlmFault()
         if (fault !== undefined) {
-          return this.emitLlmFault(fault.fault, fault.occurrence)
+          return this.emitLlmFault(fault.fault, fault.occurrence, prepared.provider)
         }
         return this.live(prepared, this.outputPath !== undefined || this.sink !== undefined)
       }
@@ -291,7 +292,7 @@ export class LlmSession {
             ...this.sessionFields(prepared.provider),
             request: prepared.request,
           },
-          { mode: "strict", ...(this.rules !== undefined ? { rules: this.rules } : {}) },
+          { mode: "strict", rules: this.rules },
         )
         this.matchState = matched.state
         return matched.interaction
@@ -299,7 +300,7 @@ export class LlmSession {
     } catch (error) {
       if (this.recovery?.active() === true && error instanceof CassetteMismatchError) {
         if (pending !== undefined) {
-          return this.emitLlmFault(pending.fault, pending.occurrence)
+          return this.emitLlmFault(pending.fault, pending.occurrence, prepared.provider)
         }
         return this.recoveryResponse()
       }
@@ -308,7 +309,7 @@ export class LlmSession {
       throw enriched
     }
     if (pending !== undefined) {
-      return this.emitLlmFault(pending.fault, pending.occurrence)
+      return this.emitLlmFault(pending.fault, pending.occurrence, prepared.provider)
     }
     if (interaction.kind !== "llm") {
       throw new LlmProxyError("Strict replay matched a non-LLM interaction")
@@ -338,7 +339,7 @@ export class LlmSession {
       upstream = await runAsUpstream(() =>
         this.upstreamFetch(forwardUrl, {
           method: prepared.request.method,
-          headers: forwardRequestHeaders(prepared.request.headers),
+          headers: upstreamRequestHeaders(prepared.request.headers),
           body: prepared.rawBody === undefined ? undefined : Buffer.from(prepared.rawBody),
           signal,
           redirect: "manual",
@@ -363,9 +364,11 @@ export class LlmSession {
     timeout: AbortSignal,
     cancel: AbortController,
   ): LlmDispatchResult {
+    const encoding = upstream.headers.get("content-encoding") ?? undefined
     const headers = collectResponseHeaders(upstream.headers)
     const contentType = contentTypeOf(headers)
     const sse = isEventStream(contentType)
+    const decodedBody = maybeDecompress(upstream.body, encoding)
     let resolveDone: () => void = () => undefined
     const done = new Promise<void>((resolve) => {
       resolveDone = resolve
@@ -375,21 +378,19 @@ export class LlmSession {
       start: async (controller) => {
         const chunks: Uint8Array[] = []
         const arrivals: ChunkArrival[] = []
-        const reader = upstream.body?.getReader()
+        const reader = decodedBody.getReader()
         let recorded = false
         try {
-          if (reader !== undefined) {
-            for (;;) {
-              const next = await reader.read()
-              if (next.done) {
-                break
-              }
-              chunks.push(next.value)
-              if (sse) {
-                arrivals.push({ byteLength: next.value.byteLength, at: performance.now() })
-              }
-              controller.enqueue(next.value)
+          for (;;) {
+            const next = await reader.read()
+            if (next.done) {
+              break
             }
+            chunks.push(next.value)
+            if (sse) {
+              arrivals.push({ byteLength: next.value.byteLength, at: performance.now() })
+            }
+            controller.enqueue(next.value)
           }
           if (record) {
             const bytes = concatBytes(chunks)
@@ -420,10 +421,6 @@ export class LlmSession {
           resolveDone()
         }
       },
-      cancel: () => {
-        cancel.abort()
-        void upstream.body?.cancel()
-      },
     })
     return { status: upstream.status, headers, body: stream }
   }
@@ -445,8 +442,8 @@ export class LlmSession {
     return { fault, occurrence }
   }
 
-  private emitLlmFault(fault: LlmFault, occurrence: number): LlmDispatchResult {
-    const response = llmFaultResponse(fault, occurrence)
+  private emitLlmFault(fault: LlmFault, occurrence: number, provider: PreparedCall["provider"]): LlmDispatchResult {
+    const response = llmFaultResponse(fault, occurrence, provider)
     this.faultEvents.push(response.event)
     this.recovery?.activate()
     const bytes = Buffer.from(response.body)
@@ -504,13 +501,9 @@ export class LlmSession {
         draft.error = input.error
       }
       if (this.sink !== undefined) {
-        this.cassette = await this.sink.append(draft, this.rules !== undefined ? { rules: this.rules } : {})
+        this.cassette = await this.sink.append(draft, { rules: this.rules })
       } else {
-        this.cassette = recordInteraction(
-          this.cassette,
-          draft,
-          this.rules !== undefined ? { rules: this.rules } : {},
-        )
+        this.cassette = recordInteraction(this.cassette, draft, { rules: this.rules })
         await this.persist()
       }
       const interaction = this.cassette.interactions[this.cassette.interactions.length - 1]
@@ -643,6 +636,14 @@ function classifyFetchError(err: unknown, timeout: AbortSignal, cancel: AbortSig
   return { type: "transport", message }
 }
 
+function upstreamRequestHeaders(headers: Record<string, string>): Record<string, string> {
+  const forwarded = forwardRequestHeaders(headers)
+  // Ask for the decoded payload. A compressed body plus a leftover content-encoding
+  // makes a second inflate fail and resets the client connection.
+  forwarded["accept-encoding"] = "identity"
+  return forwarded
+}
+
 function replayError(error: InteractionError, timing: Timing, preserveTiming: boolean): LlmDispatchResult {
   const status = error.type === "timeout" ? 504 : error.type === "cancelled" ? 499 : 502
   const bytes = Buffer.from(JSON.stringify({ error: { type: error.type, message: error.message } }))
@@ -752,7 +753,7 @@ async function openSharedSink(options: LlmSessionOptions): Promise<CassetteSink>
     cassette,
     path,
     sharedFile: true,
-    ...(options.rules !== undefined ? { rules: options.rules } : {}),
+    rules: llmRedactionRules(options.rules),
   })
 }
 

@@ -31,12 +31,31 @@ const HAIKU_55: TokenPrice = {
   cacheWritePerMillion: 0.125,
 };
 
+/** https://developers.openai.com/api/docs/pricing — standard tier, per 1M tokens. */
+const GPT_4O_MINI: TokenPrice = {
+  inputPerMillion: 0.15,
+  outputPerMillion: 0.6,
+  cacheReadPerMillion: 0.075,
+  cacheWritePerMillion: 0,
+};
+
+const GPT_41_MINI: TokenPrice = {
+  inputPerMillion: 0.4,
+  outputPerMillion: 1.6,
+  cacheReadPerMillion: 0.1,
+  cacheWritePerMillion: 0,
+};
+
 const PRICES: Record<string, TokenPrice> = {
   "claude-haiku-4-5": HAIKU_45,
   "claude-haiku-4-5-20251001": HAIKU_45,
   "claude-3-5-haiku-latest": HAIKU_35,
   "claude-3-5-haiku-20241022": HAIKU_35,
   "claude-haiku-5-5": HAIKU_55,
+  "gpt-4o-mini": GPT_4O_MINI,
+  "gpt-4o-mini-2024-07-18": GPT_4O_MINI,
+  "gpt-4.1-mini": GPT_41_MINI,
+  "gpt-4.1-mini-2025-04-14": GPT_41_MINI,
 };
 
 export function priceForModel(model: string): { price: TokenPrice; known: boolean } {

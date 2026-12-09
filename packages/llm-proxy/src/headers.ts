@@ -8,6 +8,9 @@ const REQUEST_DROP = new Set([
   "trailer",
   "host",
   "content-length",
+  // The client's Accept-Encoding must not be forwarded. Undici skips decompression
+  // when that header is already set, and a gzip body would then be stored as text.
+  "accept-encoding",
 ])
 
 const RESPONSE_DROP = new Set([
@@ -50,7 +53,10 @@ export function headerValue(headers: Record<string, string>, name: string): stri
   return undefined
 }
 
-/** Headers forwarded to the upstream. Auth headers stay; framing headers do not. */
+/**
+ * Headers forwarded to the upstream. Auth headers stay; framing headers do not.
+ * `accept-encoding` is dropped so the upstream client negotiates and decodes compression.
+ */
 export function forwardRequestHeaders(headers: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [name, value] of Object.entries(headers)) {

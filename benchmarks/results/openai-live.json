@@ -1,0 +1,39 @@
+{
+  "mode": "live",
+  "model": "gpt-4o-mini",
+  "generatedAt": "2026-12-09T04:22:40.935Z",
+  "totalEstimatedUsd": 0.000312,
+  "scenarios": [
+    {
+      "id": "openai-filesystem",
+      "title": "Official OpenAI SDK + MCP SDK, filesystem over stdio",
+      "client": "openai + @modelcontextprotocol/sdk",
+      "server": "@modelcontextprotocol/server-filesystem",
+      "transport": "stdio",
+      "model": "gpt-4o-mini",
+      "liveWallMs": 3812,
+      "strictReplayWallMs": 1019,
+      "hybridReplayWallMs": 4099,
+      "recordedUpstreamMs": 2618,
+      "toolCalls": 2,
+      "llmCalls": 3,
+      "inputTokens": 897,
+      "outputTokens": 36,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "estimatedUsd": 0.000156,
+      "priceKnown": true,
+      "strictReplayUsd": 0,
+      "usdSavedByStrictReplay": 0.000156,
+      "hybridInputTokens": 897,
+      "hybridOutputTokens": 36,
+      "hybridEstimatedUsd": 0.000156,
+      "usdSavedByHybrid": 0,
+      "strictExact": true,
+      "hybridExact": true,
+      "hybridToolsMatch": true,
+      "answer": "FINAL alpha beta",
+      "cassette": "/home/runner/work/cassette/cassette/benchmarks/cassettes/openai-filesystem.cassette.json"
+    }
+  ]
+}

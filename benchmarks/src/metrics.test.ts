@@ -28,7 +28,72 @@ describe("benchmark metrics", () => {
     const metrics = metricsFromCassette(sample(), "claude-unknown");
     expect(metrics.priceKnown).toBe(false);
   });
+
+  it("reads OpenAI chat usage, cached prompt tokens, and a streamed response.completed usage", () => {
+    const metrics = metricsFromCassette(openaiSample(), "gpt-4o-mini");
+    expect(metrics.priceKnown).toBe(true);
+    expect(metrics.inputTokens).toBe(70);
+    expect(metrics.outputTokens).toBe(9);
+    expect(metrics.cacheReadTokens).toBe(42);
+    expect(metrics.estimatedUsd).toBe(
+      estimateUsd(
+        { inputTokens: 70, outputTokens: 9, cacheReadTokens: 42, cacheWriteTokens: 0 },
+        metrics.price,
+      ),
+    );
+  });
 });
+
+function openaiSample(): Cassette {
+  let cassette = createCassette("openai");
+  cassette = recordInteraction(cassette, {
+    kind: "llm",
+    provider: "openai",
+    request: {
+      method: "POST",
+      url: "https://api.openai.com/v1/chat/completions",
+      headers: {},
+      body: { messages: [] },
+    },
+    response: {
+      status: 200,
+      headers: {},
+      body: {
+        usage: {
+          prompt_tokens: 100,
+          completion_tokens: 8,
+          prompt_tokens_details: { cached_tokens: 40 },
+        },
+      },
+    },
+    timing: { offsetMs: 0, durationMs: 20 },
+  });
+  cassette = recordInteraction(cassette, {
+    kind: "llm",
+    provider: "openai",
+    request: {
+      method: "POST",
+      url: "https://api.openai.com/v1/responses",
+      headers: {},
+      body: { input: "hi" },
+    },
+    response: {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+      body: [
+        'data: {"type":"response.created","response":{"usage":{"input_tokens":1,"output_tokens":0}}}',
+        "",
+        'event: response.completed',
+        'data: {"type":"response.completed","response":{"usage":{"input_tokens":12,"output_tokens":1,"input_tokens_details":{"cached_tokens":2}}}}',
+        "",
+        "data: [DONE]",
+        "",
+      ].join("\n"),
+    },
+    timing: { offsetMs: 20, durationMs: 30 },
+  });
+  return cassette;
+}
 
 function sample(): Cassette {
   let cassette = createCassette("sample");

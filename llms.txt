@@ -29,6 +29,8 @@ The cassette file is `cassettes/read-notes.cassette.json` next to the test. `run
 - diff: tool trajectory and final state of two cassettes, using the same comparison flags. Color when stdout is a terminal. `--no-color` or `NO_COLOR` prints plain text.
 - inspect: sessions, tool steps, final state.
 
+OpenAI `/v1/chat/completions` and `/v1/responses` are live-tested in the `openai-live` job: non-streaming, SSE (including `data: [DONE]` and `response.completed`), tool calls, the fetch interceptor, and the CLI. Strict replay returns the recorded stream bytes. The benchmark row is `openai-filesystem` on `gpt-4o-mini` in [run 48227930355](https://github.com/AnmolSahai/cassette/actions/runs/48227930355): 3.8s live, 1.0s strict replay, 897 / 36 tokens, $0.000156 recorded.
+
 ## Docs
 
 - [Agents](docs/agents.md): how a coding agent discovers and uses Cassette, and what a human still has to do

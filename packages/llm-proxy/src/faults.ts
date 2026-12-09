@@ -1,3 +1,5 @@
+import type { KnownProvider } from "./providers.js"
+
 /** One LLM fault. `occurrence` is 1-based and, when omitted, matches every LLM call. */
 export interface LlmFault {
   occurrence?: number
@@ -32,7 +34,11 @@ export function selectLlmFault(faults: readonly LlmFault[], occurrence: number):
   return faults.find((fault) => fault.occurrence === undefined || fault.occurrence === occurrence)
 }
 
-export function llmFaultResponse(fault: LlmFault, occurrence: number): LlmFaultResponse {
+export function llmFaultResponse(
+  fault: LlmFault,
+  occurrence: number,
+  provider: KnownProvider = "anthropic",
+): LlmFaultResponse {
   switch (fault.action) {
     case "error": {
       const status = fault.status ?? 500
@@ -44,13 +50,12 @@ export function llmFaultResponse(fault: LlmFault, occurrence: number): LlmFaultR
         .filter((part) => part.length > 0)
         .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
         .join(" ")
+      const text = message.length > 0 ? message : "Error"
+      const code = token.replace(/_error$/, "")
       return {
         status,
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          type: "error",
-          error: { type, message: message.length > 0 ? message : "Error" },
-        }),
+        body: providerErrorBody(provider, type, text, code.length > 0 ? code : "error"),
         event: { scope: "llm", name: "llm", occurrence, action: "error", detail: `${status} ${token}` },
       }
     }
@@ -58,10 +63,7 @@ export function llmFaultResponse(fault: LlmFault, occurrence: number): LlmFaultR
       return {
         status: 429,
         headers: { "content-type": "application/json", "retry-after": "1" },
-        body: JSON.stringify({
-          type: "error",
-          error: { type: "rate_limit_error", message: "Rate limit exceeded" },
-        }),
+        body: providerErrorBody(provider, "rate_limit_error", "Rate limit exceeded", "rate_limit_exceeded"),
         event: { scope: "llm", name: "llm", occurrence, action: "ratelimit", detail: "429" },
       }
     default: {
@@ -69,6 +71,22 @@ export function llmFaultResponse(fault: LlmFault, occurrence: number): LlmFaultR
       throw new Error(`Unexpected LLM fault ${String(unexpected)}`)
     }
   }
+}
+
+/** OpenAI errors are `{ error: { message, type, param, code } }`. Anthropic wraps that in `{ type: "error" }`. */
+function providerErrorBody(provider: KnownProvider, type: string, message: string, code: string): string {
+  switch (provider) {
+    case "openai":
+      return JSON.stringify({ error: { message, type, param: null, code } })
+    case "anthropic":
+      return JSON.stringify({ type: "error", error: { type, message } })
+    default:
+      return assertProvider(provider)
+  }
+}
+
+function assertProvider(provider: never): never {
+  throw new Error(`Unexpected provider ${String(provider)}`)
 }
 
 /** A boring completion so an agent can finish after a fault changed the rest of the run. */

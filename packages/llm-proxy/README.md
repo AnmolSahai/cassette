@@ -31,10 +31,10 @@ LLM frames use the session id `llm:<provider>` unless `sessionId` is set. That i
 
 Requests are passed to `recordInteraction` and `assertMatch` raw:
 
-- Auth headers are not stripped first. `authorization` and `x-api-key` are redacted by core and show up in `redactions`.
+- Auth headers are not stripped first. `authorization` and `x-api-key` are redacted by core. This proxy also redacts `openai-organization` and `openai-project`. Request ids (`x-request-id`, `openai-request-id`, `request-id`) are kept and replayed.
 - JSON bodies are parsed once. OpenAI tool-call `arguments` and Anthropic `partial_json` stay strings.
 - The stored URL for a loopback proxy request is the public origin (`https://api.openai.com` or `https://api.anthropic.com`), so a cassette recorded through the proxy matches one recorded by the interceptor.
-- SSE responses are stored as the raw event-stream text on `response.body`. `timing.streamChunkOffsetsMs` has one entry per SSE event, in milliseconds from the start of that request. Replay with `preserveTiming: true` waits on those offsets. The default is instant replay, with the offsets still stored.
+- SSE responses are stored as the decoded event-stream text on `response.body`, including `data: [DONE]` and `event: response.completed`. Gzip, deflate, and brotli bodies are decoded before they are stored. `content-encoding` is not replayed. `timing.streamChunkOffsetsMs` has one entry per SSE event, in milliseconds from the start of that request. Replay with `preserveTiming: true` waits on those offsets. The default is instant replay, with the offsets still stored. Strict replay sends the same event bytes.
 - Non-stream JSON is stored as parsed JSON. Replay re-serializes it, so object key order can change and the parsed value matches.
 - A transport failure or timeout is an `error` frame (`transport`, `timeout`, or `cancelled`) and is replayed as 502, 504, or 499 JSON. An upstream HTTP error such as 401 is a normal response frame.
 
@@ -161,7 +161,7 @@ pnpm test
 
 Unit tests use `src/testing/fake-llm.ts` and the fixtures in `fixtures/`. They cover record then replay-strict (JSON and SSE, including tool-call deltas), strict divergence, occurrence, integrity failure, hybrid live passthrough, redaction, the fetch interceptor, and the undici dispatcher.
 
-`src/live.test.ts` calls the real APIs and is skipped unless `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY` is set. Optional `OPENAI_MODEL` (default `gpt-4o-mini`) and `ANTHROPIC_MODEL` (default `claude-3-5-haiku-latest`).
+`src/live.test.ts` calls the real APIs and is skipped unless `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY` is set. Optional `OPENAI_MODEL` (default `gpt-4o-mini`, which accepts both Chat Completions and Responses) and `ANTHROPIC_MODEL` (default `claude-3-5-haiku-latest`). The OpenAI cases record and strict-replay through the proxy, the fetch interceptor, and the CLI. They run in the `openai-live` job of `.github/workflows/benchmarks.yml`.
 
 ## Known gaps
 

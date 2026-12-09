@@ -76,10 +76,52 @@ describe("llm faults", () => {
     const limited = await replay.dispatch(call("hi"))
     expect(limited.status).toBe(429)
     expect(limited.headers["retry-after"]).toBe("1")
-    expect(await readStream(limited.body)).toContain("rate_limit_error")
+    const body = JSON.parse(await readStream(limited.body)) as {
+      type?: string
+      error: { type: string; message: string; code?: string; param?: null }
+    }
+    expect(body.type).toBeUndefined()
+    expect(body.error).toEqual({
+      message: "Rate limit exceeded",
+      type: "rate_limit_error",
+      param: null,
+      code: "rate_limit_exceeded",
+    })
+    await replay.close()
+  })
+
+  it("keeps the Anthropic error envelope for an Anthropic session", async () => {
+    fake = await startFakeLlm()
+    dir = await mkdtemp(join(tmpdir(), "cassette-llm-anthropic-fault-"))
+    const cassettePath = join(dir, "llm.cassette.json")
+    const record = await createLlmSession({
+      mode: "record",
+      cassettePath,
+      upstreams: { anthropic: fake.url },
+    })
+    await record.dispatch(anthropicCall())
+    await record.close()
+    const replay = await createLlmSession({
+      mode: "replay-strict",
+      cassettePath,
+      faults: [{ action: "ratelimit" }],
+    })
+    const limited = await replay.dispatch(anthropicCall())
+    const body = JSON.parse(await readStream(limited.body)) as { type: string; error: { type: string } }
+    expect(body.type).toBe("error")
+    expect(body.error.type).toBe("rate_limit_error")
     await replay.close()
   })
 })
+
+function anthropicCall() {
+  return {
+    method: "POST",
+    url: "https://api.anthropic.com/v1/messages",
+    headers: { "content-type": "application/json", "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: "claude-3-5-haiku-latest", max_tokens: 8, messages: [{ role: "user", content: "hi" }] }),
+  }
+}
 
 function call(content: string) {
   return {

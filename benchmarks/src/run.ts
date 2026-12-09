@@ -6,7 +6,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
-import { startFakeAnthropic, type FakeAnthropic } from "./fake-anthropic.js";
+import { startFakeAnthropic } from "./fake-anthropic.js";
+import { startFakeOpenAI } from "./fake-openai.js";
 import { metricsFromFile } from "./metrics.js";
 import { findSecrets, scrubSecrets } from "./secrets.js";
 import { DEFAULT_MODEL, repoRoot, scenarios, type Scenario } from "./scenarios.js";
@@ -62,9 +63,15 @@ export async function runSuite(options: SuiteOptions): Promise<ScenarioReport[]>
   await mkdir(path.dirname(options.resultsFile), { recursive: true });
   const memoryDir = path.join(tmpdir(), "cassette-bench-memory");
   await mkdir(memoryDir, { recursive: true });
-  const selected = scenarios(memoryDir).filter((scenario) => options.only === undefined || scenario.id === options.only);
+  let selected = scenarios(memoryDir).filter((scenario) => options.only === undefined || scenario.id === options.only);
   if (selected.length === 0) {
     throw new Error(`No scenario named ${options.only ?? ""}`);
+  }
+  if (options.mode === "live") {
+    selected = selected.filter((scenario) => keepLiveScenario(scenario, options.only !== undefined));
+    if (selected.length === 0) {
+      throw new Error("No live scenario has an API key set.");
+    }
   }
   const reports: ScenarioReport[] = [];
   let spent = 0;
@@ -83,9 +90,10 @@ export async function runSuite(options: SuiteOptions): Promise<ScenarioReport[]>
     const summary = findings.map((finding) => `${finding.file} (${finding.rule})`).join("\n");
     throw new Error(`Refusing to keep cassettes that still contain secrets:\n${summary}`);
   }
+  const models = [...new Set(reports.map((report) => report.model))];
   const body = {
     mode: options.mode,
-    model: options.model,
+    model: models.length === 1 ? (models[0] ?? options.model) : options.model,
     generatedAt: new Date().toISOString(),
     totalEstimatedUsd: roundUsd(reports.reduce((sum, report) => sum + report.estimatedUsd + report.hybridEstimatedUsd, 0)),
     scenarios: reports,
@@ -102,7 +110,7 @@ async function runScenario(scenario: Scenario, options: SuiteOptions): Promise<S
     client: scenario.client,
     server: scenario.server,
     transport: scenario.transport,
-    model: options.model,
+    model: scenario.model ?? options.model,
     liveWallMs: 0,
     strictReplayWallMs: 0,
     hybridReplayWallMs: 0,
@@ -128,13 +136,13 @@ async function runScenario(scenario: Scenario, options: SuiteOptions): Promise<S
     cassette,
   };
   let http: RunningServer | undefined;
-  let fake: FakeAnthropic | undefined;
+  let fake: ScriptedModel | undefined;
   try {
     if (scenario.http !== undefined) {
       http = await startHttpServer(scenario);
     }
     if (options.mode === "fake") {
-      fake = await startFakeAnthropic();
+      fake = await startScriptedModel(scenario.provider);
     }
     const recorded = await cassetteRun(scenario, options, cassette, "record", http?.url, fake?.url);
     base.liveWallMs = recorded.wallMs;
@@ -143,7 +151,7 @@ async function runScenario(scenario: Scenario, options: SuiteOptions): Promise<S
       return base;
     }
     base.answer = recorded.bench.answer;
-    const metrics = await metricsFromFile(cassette, options.model);
+    const metrics = await metricsFromFile(cassette, scenario.model ?? options.model);
     base.recordedUpstreamMs = metrics.recordedUpstreamMs;
     base.toolCalls = metrics.toolCalls;
     base.llmCalls = metrics.llmCalls;
@@ -167,7 +175,7 @@ async function runScenario(scenario: Scenario, options: SuiteOptions): Promise<S
     }
 
     if (options.mode === "fake") {
-      fake = await startFakeAnthropic();
+      fake = await startScriptedModel(scenario.provider);
     }
     const hybrid = await cassetteRun(scenario, options, cassette, "hybrid", undefined, fake?.url);
     base.hybridReplayWallMs = hybrid.wallMs;
@@ -213,7 +221,7 @@ async function cassetteRun(
   cassette: string,
   phase: "record" | "replay" | "hybrid",
   mcpUpstream: string | undefined,
-  anthropicUpstream: string | undefined,
+  llmUpstream: string | undefined,
 ): Promise<Capture> {
   const args = [phase === "record" ? "record" : "replay"];
   if (phase === "hybrid") {
@@ -229,8 +237,8 @@ async function cassetteRun(
   if (phase === "record" && mcpUpstream !== undefined) {
     args.push("--mcp-upstream", mcpUpstream);
   }
-  if (anthropicUpstream !== undefined) {
-    args.push("--anthropic-upstream", anthropicUpstream);
+  if (llmUpstream !== undefined) {
+    args.push(upstreamFlag(scenario.provider), llmUpstream);
   }
   args.push("--", process.execPath, tsxCli, scenario.agent);
   const env = childEnv(scenario, options);
@@ -250,10 +258,17 @@ async function cassetteRun(
 }
 
 function childEnv(scenario: Scenario, options: SuiteOptions): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env, CASSETTE_BIN: cassetteBin, CASSETTE_BENCH_SCENARIO: scenario.id, ANTHROPIC_MODEL: options.model };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    CASSETTE_BIN: cassetteBin,
+    CASSETTE_BENCH_SCENARIO: scenario.id,
+    ANTHROPIC_MODEL: options.model,
+    OPENAI_MODEL: scenario.model ?? process.env["OPENAI_MODEL"] ?? "gpt-4o-mini",
+  };
   if (options.mode === "fake") {
     env["CASSETTE_BENCH_FAKE"] = "1";
     env["ANTHROPIC_API_KEY"] = "sk-ant-cassette-bench-fake-key";
+    env["OPENAI_API_KEY"] = "sk-cassette-bench-fake-key";
   }
   const extra = scenario.stdio?.env ?? scenario.http?.env;
   if (extra !== undefined) {
@@ -296,12 +311,67 @@ function failureText(capture: Capture, options: SuiteOptions): string {
   return `exit ${capture.exitCode}: ${text}`;
 }
 
-function secretsInEnv(options?: SuiteOptions): string[] {
-  const values = [process.env["ANTHROPIC_API_KEY"] ?? ""];
-  if (options?.mode !== "fake") {
-    return values;
+function secretsInEnv(_options?: SuiteOptions): string[] {
+  return [process.env["ANTHROPIC_API_KEY"] ?? "", process.env["OPENAI_API_KEY"] ?? ""];
+}
+
+interface ScriptedModel {
+  url: string;
+  close(): Promise<void>;
+}
+
+function startScriptedModel(provider: Scenario["provider"]): Promise<ScriptedModel> {
+  switch (provider) {
+    case "openai":
+      return startFakeOpenAI();
+    case "anthropic":
+      return startFakeAnthropic();
+    default:
+      return assertNever(provider);
   }
-  return values;
+}
+
+function upstreamFlag(provider: Scenario["provider"]): string {
+  switch (provider) {
+    case "openai":
+      return "--openai-upstream";
+    case "anthropic":
+      return "--anthropic-upstream";
+    default:
+      return assertNever(provider);
+  }
+}
+
+function keepLiveScenario(scenario: Scenario, required: boolean): boolean {
+  if (hasProviderKey(scenario.provider)) {
+    return true;
+  }
+  const name = providerKeyName(scenario.provider);
+  if (required) {
+    throw new Error(`${name} is not set. Live benchmarks run in GitHub Actions, where the key is a repository secret.`);
+  }
+  process.stderr.write(`skipping ${scenario.id}: ${name} is not set\n`);
+  return false;
+}
+
+function hasProviderKey(provider: Scenario["provider"]): boolean {
+  const value = process.env[providerKeyName(provider)];
+  return value !== undefined && value.length > 0;
+}
+
+function providerKeyName(provider: Scenario["provider"]): string {
+  switch (provider) {
+    case "openai":
+      return "OPENAI_API_KEY";
+    case "anthropic":
+      return "ANTHROPIC_API_KEY";
+    default:
+      return assertNever(provider);
+  }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unexpected provider ${String(value)}`);
 }
 
 interface RunningServer {
@@ -405,14 +475,19 @@ function assertNode(): void {
 async function main(): Promise<void> {
   const live = process.argv.includes("--live");
   const fake = process.argv.includes("--fake") || !live;
-  if (live && (process.env["ANTHROPIC_API_KEY"] === undefined || process.env["ANTHROPIC_API_KEY"].length === 0)) {
-    throw new Error("ANTHROPIC_API_KEY is not set. Live benchmarks run in GitHub Actions, where the key is a repository secret.");
-  }
   const onlyFlag = process.argv.indexOf("--only");
   const only = onlyFlag === -1 ? undefined : process.argv[onlyFlag + 1];
+  if (only !== undefined && (only.length === 0 || only.startsWith("--"))) {
+    throw new Error("--only needs a scenario id");
+  }
+  const resultsFlag = process.argv.indexOf("--results");
+  const resultsArg = resultsFlag === -1 ? undefined : process.argv[resultsFlag + 1];
+  if (resultsFlag !== -1 && (resultsArg === undefined || resultsArg.length === 0 || resultsArg.startsWith("--"))) {
+    throw new Error("--results needs a file path");
+  }
   const mode = live ? "live" : "fake";
   const cassetteDir = path.join(repoRoot, "benchmarks", mode === "live" ? "cassettes" : "fake-cassettes");
-  const resultsFile = path.join(repoRoot, "benchmarks", "results", `${mode}.json`);
+  const resultsFile = resultsArg === undefined ? path.join(repoRoot, "benchmarks", "results", `${mode}.json`) : path.resolve(resultsArg);
   const reports = await runSuite({
     mode: fake && !live ? "fake" : "live",
     cassetteDir,

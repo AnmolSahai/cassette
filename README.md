@@ -284,7 +284,6 @@ It is not a DLP system. Prompts, tool arguments, and model output are stored as 
 - CLI replay includes process startup. The benchmark agents took 0.9 s to 1.8 s. The in-process demo was 12 ms. The notes Vitest replay was 53 ms.
 - Hybrid calls the model again. It can miss. On the benchmark run linked above it matched 4 of 5. `--match tools`, `--ignore-args`, and `--unordered-reads` loosen that comparison. Strict replay stays exact.
 - A long-lived Streamable HTTP GET is not resumed with `Last-Event-ID`. Events are sent again from the file.
-- The live benchmark used Anthropic only. The OpenAI proxy is tested against fixtures, not a live OpenAI key.
 - The npm packages are 0.1.0 and are not published yet. `npx agent-cassette` resolves after the Release workflow runs.
 - `--fault` does not rewrite the cassette. LLM faults apply to the base-URL proxy. `--llm-preload` does not inject them.
 - `--mcp-config` replay does not start the upstream servers. The agent has to load `CASSETTE_MCP_CONFIG` and spawn the stdio command that file names, passing that entry's `env` through. The official MCP SDK does that when you pass `env`.

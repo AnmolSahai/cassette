@@ -21,7 +21,9 @@ async function main(): Promise<void> {
   if (files.length === 0) {
     throw new Error("No cassette or result JSON files to scan.");
   }
-  const configured = [process.env["ANTHROPIC_API_KEY"] ?? ""].filter((value) => value.length >= 12);
+  const configured = [process.env["ANTHROPIC_API_KEY"] ?? "", process.env["OPENAI_API_KEY"] ?? ""].filter(
+    (value) => value.length >= 12,
+  );
   const findings = await findSecrets(files, configured);
   if (findings.length > 0) {
     const lines = findings.map((finding) => `${finding.file} (${finding.rule})`);
